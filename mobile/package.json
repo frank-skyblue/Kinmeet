@@ -1,6 +1,7 @@
 {
   "name": "kinmeet-mobile",
   "version": "1.0.0",
+  "license": "UNLICENSED",
   "main": "index.ts",
   "dependencies": {
     "@react-navigation/bottom-tabs": "^7.19.2",

@@ -398,7 +398,9 @@ Kinmeet/
 
 ## 📝 License
 
-This project is licensed under the ISC License.
+Copyright (c) 2025 frank-skyblue. All rights reserved.
+
+This project is proprietary. No license is granted to use, copy, modify, or distribute it without prior written permission from the copyright holder. See [LICENSE](LICENSE).
 
 ## 🤝 Contributing
 

@@ -16,7 +16,8 @@
     "upload-e2e-video": "ts-node ./scripts/uploadE2eVideo.ts"
   },
   "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
+  "private": true,
   "dependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.10",
