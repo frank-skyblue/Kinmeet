@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 export type ActionMenuItem = {
   /** Rendered label. Callers compute transient text themselves (e.g. "Blocking…"). */
@@ -16,6 +16,23 @@ export type ActionMenuProps = {
   size?: 'sm' | 'md';
   /** Applied to the positioning wrapper — use for layout fixes like `self-start`. */
   className?: string;
+  /**
+   * `down` always opens below the trigger (default).
+   * `auto` measures space against the nearest clipping ancestor and flips up only when needed.
+   */
+  placement?: 'down' | 'auto';
+};
+
+const getClippingParent = (element: HTMLElement): HTMLElement | null => {
+  let node: HTMLElement | null = element.parentElement;
+  while (node) {
+    const { overflowY } = window.getComputedStyle(node);
+    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'hidden') {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
 };
 
 const TRIGGER_SIZE: Record<'sm' | 'md', string> = {
@@ -38,9 +55,13 @@ const ActionMenu: React.FC<ActionMenuProps> = ({
   items,
   size = 'md',
   className = '',
+  placement = 'down',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
+  const [fixedStyle, setFixedStyle] = useState<React.CSSProperties | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
   const reactId = useId();
   const triggerId = `action-menu-trigger-${reactId}`;
   const menuId = `action-menu-${reactId}`;
@@ -70,8 +91,67 @@ const ActionMenu: React.FC<ActionMenuProps> = ({
     };
   }, [isOpen]);
 
-  // The menu can be rendered inside a <Link> (e.g. My Kins rows), so every click
-  // here must be stopped from triggering the surrounding navigation.
+  useLayoutEffect(() => {
+    if (!isOpen || placement !== 'auto') {
+      setOpenUpward(false);
+      setFixedStyle(null);
+      return;
+    }
+
+    const container = containerRef.current;
+    const menu = menuRef.current;
+    if (!container || !menu) {
+      setOpenUpward(false);
+      setFixedStyle(null);
+      return;
+    }
+
+    const place = () => {
+      const triggerRect = container.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const menuHeight = menuRect.height;
+      const menuWidth = menuRect.width;
+      const clipParent = getClippingParent(container);
+      const clipRect = clipParent?.getBoundingClientRect();
+      const topBound = Math.max(0, clipRect?.top ?? 0);
+      const bottomBound = Math.min(window.innerHeight, clipRect?.bottom ?? window.innerHeight);
+      const spaceBelow = bottomBound - triggerRect.bottom;
+      const spaceAbove = triggerRect.top - topBound;
+      const fitsBelow = spaceBelow >= menuHeight + 4;
+      const fitsAbove = spaceAbove >= menuHeight + 4;
+
+      if (fitsBelow) {
+        setOpenUpward(false);
+        setFixedStyle(null);
+        return;
+      }
+      if (fitsAbove) {
+        setOpenUpward(true);
+        setFixedStyle(null);
+        return;
+      }
+
+      const openUp = triggerRect.top > window.innerHeight - triggerRect.bottom;
+      let top = openUp
+        ? triggerRect.top - menuHeight - 4
+        : triggerRect.bottom + 4;
+      top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
+      let left = triggerRect.right - menuWidth;
+      left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
+      setOpenUpward(openUp);
+      setFixedStyle({ top, left });
+    };
+
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [isOpen, placement, items, size]);
+
+  // Keep menu actions independent of any surrounding navigation.
   const swallow = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -108,10 +188,14 @@ const ActionMenu: React.FC<ActionMenuProps> = ({
 
       {isOpen ? (
         <ul
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-labelledby={triggerId}
-          className={`absolute right-0 top-full z-20 mt-1 ${MENU_WIDTH[size]} rounded-kin-sm border border-border bg-surface py-1 shadow-kin-strong`}
+          style={fixedStyle ?? undefined}
+          className={`${fixedStyle ? 'fixed' : 'absolute right-0'} z-20 ${MENU_WIDTH[size]} rounded-kin-sm border border-border bg-surface py-1 shadow-kin-strong ${
+            fixedStyle ? '' : openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
+          }`}
         >
           {items.map((item) => (
             <li key={item.label} role="presentation">

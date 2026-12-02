@@ -1,36 +1,73 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CONNECTIONS_PAGE_SIZE } from "../../constants/connectionsPagination";
-import { connectionsAPI, getPhotoUrl, blockAPI } from "../../services/api";
+import { connectionsAPI, blockAPI } from "../../services/api";
 import { getErrorMessage } from "../../utils/error";
-import ActionMenu from "../common/ActionMenu";
+import KinCard from "./KinCard";
 import ReportUserModal from "../common/ReportUserModal";
 import ConnectionsPaginationNav from "./ConnectionsPaginationNav";
 import type { Connection } from "../../types";
-import { primaryActionClass } from '../../constants/ui';
+import { primaryActionClass } from "../../constants/ui";
 
-const formatLongDate = (iso: string): string => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+const PAGE_PARAM = "page";
+const SCROLL_STORAGE_KEY = "kinmeet:connections:kins:scroll";
+
+type ScrollRestoreRecord = {
+  locationKey: string;
+  scrollTop: number;
 };
 
-const getConnectionSummary = (connection: Connection): string => {
-  const location = `${connection.currentProvince}, ${connection.currentCountry}`;
-  const fromHome = `From ${connection.homeCountry}`;
-  if (connection.languages.length === 0) {
-    return `${location}\n${fromHome}`;
+const parsePageParam = (value: string | null): number => {
+  if (!value) return 1;
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return parsed;
+};
+
+const readScrollRestore = (): ScrollRestoreRecord | null => {
+  try {
+    const raw = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const record = parsed as Record<string, unknown>;
+    if (
+      typeof record.locationKey !== "string" ||
+      typeof record.scrollTop !== "number" ||
+      !Number.isFinite(record.scrollTop)
+    ) {
+      return null;
+    }
+    return {
+      locationKey: record.locationKey,
+      scrollTop: record.scrollTop,
+    };
+  } catch {
+    return null;
   }
-  const langs = connection.languages.slice(0, 2).join(", ");
-  const more =
-    connection.languages.length > 2
-      ? ` +${connection.languages.length - 2}`
-      : "";
-  return `${location} · ${langs}${more}\n${fromHome}`;
+};
+
+const writeScrollRestore = (record: ScrollRestoreRecord): void => {
+  try {
+    sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Ignore storage failures; navigation must still work.
+  }
+};
+
+const clearScrollRestore = (): void => {
+  try {
+    sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
 };
 
 export type ConnectionsListProps = {
@@ -42,18 +79,29 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
   embedded = false,
 }) => {
   const [connections, setConnections] = useState<Connection[]>([]);
-  const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
   const [blockingUserId, setBlockingUserId] = useState<string | null>(null);
-  const [reportTarget, setReportTarget] = useState<{ userId: string; name: string } | null>(
-    null,
-  );
+  const [reportTarget, setReportTarget] = useState<{
+    userId: string;
+    name: string;
+  } | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const listScrollRef = useRef<HTMLDivElement>(null);
+  // Claim the history entry before page correction can replace its location key.
+  const [scrollToRestore, setScrollToRestore] = useState<number | null>(() => {
+    const record = readScrollRestore();
+    return record?.locationKey === location.key ? record.scrollTop : null;
+  });
+
+  const rawPageParam = searchParams.get(PAGE_PARAM);
+  const currentPage = parsePageParam(rawPageParam);
 
   useEffect(() => {
-    loadConnections();
+    void loadConnections();
   }, []);
 
   const totalPages = Math.max(
@@ -61,14 +109,52 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
     Math.ceil(connections.length / CONNECTIONS_PAGE_SIZE),
   );
 
+  const replacePageParam = useCallback(
+    (page: number) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (page <= 1) {
+            next.delete(PAGE_PARAM);
+          } else {
+            next.set(PAGE_PARAM, String(page));
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
   useEffect(() => {
-    setCurrentPage((prev) => Math.min(prev, totalPages));
-  }, [totalPages]);
+    if (isLoading) return;
+
+    const desiredPage = Math.min(currentPage, totalPages);
+    const desiredRaw = desiredPage <= 1 ? null : String(desiredPage);
+    if (rawPageParam === desiredRaw) return;
+
+    replacePageParam(desiredPage);
+  }, [isLoading, currentPage, totalPages, rawPageParam, replacePageParam]);
 
   const paginatedConnections = useMemo(() => {
     const start = (currentPage - 1) * CONNECTIONS_PAGE_SIZE;
     return connections.slice(start, start + CONNECTIONS_PAGE_SIZE);
   }, [connections, currentPage]);
+
+  useLayoutEffect(() => {
+    if (isLoading || scrollToRestore === null) return;
+    const finalPage = Math.min(currentPage, totalPages);
+    if (rawPageParam !== (finalPage <= 1 ? null : String(finalPage))) return;
+
+    const container = listScrollRef.current;
+    if (container) {
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      container.scrollTop = Math.min(Math.max(0, scrollToRestore), maxScroll);
+    }
+    clearScrollRestore();
+    setScrollToRestore(null);
+  }, [isLoading, currentPage, totalPages, rawPageParam, scrollToRestore]);
 
   const loadConnections = async () => {
     try {
@@ -86,20 +172,22 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
   };
 
   const handlePagePrevious = () => {
-    setCurrentPage((p) => Math.max(1, p - 1));
+    replacePageParam(Math.max(1, currentPage - 1));
   };
 
   const handlePageNext = () => {
-    setCurrentPage((p) =>
-      Math.min(
-        Math.max(1, Math.ceil(connections.length / CONNECTIONS_PAGE_SIZE)),
-        p + 1,
-      ),
-    );
+    replacePageParam(Math.min(totalPages, currentPage + 1));
   };
 
   const handleOpenChat = (connectionId: string) => {
     navigate(`/chat/${connectionId}`);
+  };
+
+  const handleSaveListScroll = () => {
+    writeScrollRestore({
+      locationKey: location.key,
+      scrollTop: listScrollRef.current?.scrollTop ?? 0,
+    });
   };
 
   const handleRemoveConnectionClick = async (
@@ -128,7 +216,7 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
     displayName: string,
   ) => {
     const ok = window.confirm(
-      `Block ${displayName}? They'll be removed from your kins and won't be able to message you or see you in Discover. Your conversation will be hidden. You can unblock them in Settings & Privacy, but you won't be reconnected.`
+      `Block ${displayName}? They'll be removed from your kins and won't be able to message you or see you in Discover. Your conversation will be hidden. You can unblock them in Settings & Privacy, but you won't be reconnected.`,
     );
     if (!ok) return;
     setBlockingUserId(otherUserId);
@@ -141,8 +229,7 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
     } finally {
       setBlockingUserId(null);
     }
-
-  }
+  };
 
   if (isLoading) {
     return (
@@ -168,7 +255,9 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
   return (
     <div className={outerClass}>
       <div className="mx-auto flex w-full max-w-4xl min-h-0 flex-1 flex-col">
-        <div className={embedded ? "mb-2 shrink-0" : "mb-3 shrink-0"}>
+        <div
+          className={`mx-auto w-full max-w-[40rem] shrink-0 px-1 sm:px-3 ${embedded ? "mb-2" : "mb-3"}`}
+        >
           {embedded ? (
             <h2 className="sr-only">My kins</h2>
           ) : (
@@ -207,124 +296,57 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div
+              ref={listScrollRef}
+              data-testid="connections-list-scroll"
+              className="min-h-0 flex-1 overflow-y-auto"
+            >
               <ul
-                className="flex flex-col gap-2 px-2 py-2 sm:px-3"
+                className="mx-auto flex w-full max-w-[40rem] flex-col gap-2.5 px-1 py-2 sm:px-3"
                 role="list"
               >
                 {paginatedConnections.map((connection) => {
                   const fullName = `${connection.firstName} ${connection.lastName}`;
-                  const connectedLabel =
-                    connection.connectedAt &&
-                    formatLongDate(connection.connectedAt)
-                      ? `Connected on ${formatLongDate(connection.connectedAt)}`
-                      : null;
                   const isRemoving = removingUserId === connection._id;
                   const isBlocking = blockingUserId === connection._id;
-
                   return (
                     <li key={connection._id}>
-											<Link to={`/profile/${connection._id}`}>
-												<div className="flex min-w-0 items-center gap-3 rounded-kin-lg bg-surface px-3 py-4 shadow-kin-medium ring-1 ring-border transition hover:shadow-kin-strong sm:gap-4 sm:px-4">
-													{/* Avatar */}
-													<div className="shrink-0">
-														{connection.photo ? (
-															<img
-																src={getPhotoUrl(connection.photo)}
-																alt={`Profile photo of ${fullName}`}
-																className="h-14 w-14 rounded-full object-cover shadow-kin-soft sm:h-16 sm:w-16"
-															/>
-														) : (
-															<div
-																className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-kin-coral to-kin-teal text-lg font-bold font-montserrat text-white shadow-kin-soft sm:h-16 sm:w-16 sm:text-xl"
-																aria-hidden
-															>
-																{connection.firstName.charAt(0)}
-															</div>
-														)}
-													</div>
-
-													{/* Details */}
-													<div className="min-w-0 flex-1">
-														<h2 className="truncate text-sm font-bold font-montserrat text-foreground sm:text-base">
-															{fullName}
-														</h2>
-														<p className="mt-0.5 line-clamp-3 whitespace-pre-line text-xs leading-snug text-muted font-inter sm:text-sm sm:leading-normal">
-															{getConnectionSummary(connection)}
-														</p>
-														{connectedLabel ? (
-															<p className="mt-1 text-xs text-foreground/70 font-inter">
-																{connectedLabel}
-															</p>
-														) : null}
-													</div>
-
-                          {/* Actions */}
-                          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                return handleOpenChat(connection._id);
-                              }}
-                              className={`${primaryActionClass} flex h-10 w-10 shrink-0 items-center justify-center rounded-kin-sm shadow-kin-soft transition cursor-pointer hover:shadow-kin-medium sm:h-auto sm:w-auto sm:px-4 sm:py-2 sm:text-sm sm:font-semibold font-montserrat`}
-                              aria-label={`Message ${fullName}`}
-                            >
-                              <svg
-                                className="h-5 w-5 sm:hidden"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                                aria-hidden
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-                                />
-                              </svg>
-                              <span className="hidden sm:inline">Message</span>
-                            </button>
-
-                            <ActionMenu
-                              label={`More actions for ${fullName}`}
-                              items={[
-                                {
-                                  label: isRemoving ? "Removing…" : "Remove Kin",
-                                  onSelect: () =>
-                                    void handleRemoveConnectionClick(
-                                      connection._id,
-                                      fullName,
-                                    ),
-                                  variant: "destructive",
-                                  disabled: isRemoving,
-                                },
-                                {
-                                  label: "Report",
-                                  onSelect: () =>
-                                    setReportTarget({
-                                      userId: connection._id,
-                                      name: fullName,
-                                    }),
-                                  variant: "destructive",
-                                },
-                                {
-                                  label: isBlocking ? "Blocking…" : "Block",
-                                  onSelect: () =>
-                                    void handleBlockConnectionsClick(
-                                      connection._id,
-                                      fullName,
-                                    ),
-                                  variant: "destructive",
-                                  disabled: isBlocking,
-                                },
-                              ]}
-                            />
-                          </div>
-                        </div>
-                      </Link>
+                      <KinCard
+                        connection={connection}
+                        onOpenProfile={handleSaveListScroll}
+                        onMessage={() => handleOpenChat(connection._id)}
+                        menuItems={[
+                          {
+                            label: isRemoving ? "Removing…" : "Remove Kin",
+                            onSelect: () =>
+                              void handleRemoveConnectionClick(
+                                connection._id,
+                                fullName,
+                              ),
+                            variant: "destructive",
+                            disabled: isRemoving,
+                          },
+                          {
+                            label: "Report",
+                            onSelect: () =>
+                              setReportTarget({
+                                userId: connection._id,
+                                name: fullName,
+                              }),
+                            variant: "destructive",
+                          },
+                          {
+                            label: isBlocking ? "Blocking…" : "Block",
+                            onSelect: () =>
+                              void handleBlockConnectionsClick(
+                                connection._id,
+                                fullName,
+                              ),
+                            variant: "destructive",
+                            disabled: isBlocking,
+                          },
+                        ]}
+                      />
                     </li>
                   );
                 })}
@@ -347,7 +369,9 @@ const ConnectionsList: React.FC<ConnectionsListProps> = ({
           displayName={reportTarget.name}
           onClose={() => setReportTarget(null)}
           onBlocked={() =>
-            setConnections((prev) => prev.filter((c) => c._id !== reportTarget.userId))
+            setConnections((prev) =>
+              prev.filter((c) => c._id !== reportTarget.userId),
+            )
           }
         />
       )}

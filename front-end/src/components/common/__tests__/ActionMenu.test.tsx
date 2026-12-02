@@ -126,4 +126,32 @@ describe('ActionMenu', () => {
       'false',
     );
   });
+
+  it.each([40, 80])('uses viewport positioning when neither side fits (trigger top %i)', async (top) => {
+    const clip = document.createElement('div');
+    clip.style.overflowY = 'auto';
+    document.body.appendChild(clip);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === clip) return new DOMRect(0, 0, 320, 200);
+      if (this.getAttribute('role') === 'menu') return new DOMRect(0, 0, 176, 152);
+      return new DOMRect(240, top, 40, 40);
+    });
+    render(
+      <ActionMenu
+        label="More actions"
+        placement="auto"
+        items={[
+          { label: 'Remove Kin', onSelect: vi.fn() },
+          { label: 'Report', onSelect: vi.fn() },
+          { label: 'Block', onSelect: vi.fn() },
+        ]}
+      />,
+      { container: clip },
+    );
+    await openMenu(userEvent.setup());
+    const menu = screen.getByRole('menu');
+    expect(menu.style.top).toBe(top + 44 + 'px');
+    expect(menu.style.left).toBe('104px');
+    clip.remove();
+  });
 });
