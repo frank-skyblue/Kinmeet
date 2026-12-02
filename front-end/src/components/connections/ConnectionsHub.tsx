@@ -7,6 +7,7 @@ import Requests from "./Requests";
 type ConnectionsHubTab = "kins" | "requests";
 
 const TAB_PARAM = "tab";
+const PAGE_PARAM = "page";
 
 const parseTab = (value: string | null): ConnectionsHubTab => {
   if (value === "requests") return "requests";
@@ -36,9 +37,19 @@ const ConnectionsHub: React.FC = () => {
 
   const handleTabChange = useCallback(
     (tab: ConnectionsHubTab) => {
-      setSearchParams(tab === "requests" ? { tab: "requests" } : {}, {
-        replace: true,
-      });
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (tab === "requests") {
+            next.set(TAB_PARAM, "requests");
+            next.delete(PAGE_PARAM);
+          } else {
+            next.delete(TAB_PARAM);
+          }
+          return next;
+        },
+        { replace: true },
+      );
     },
     [setSearchParams],
   );
