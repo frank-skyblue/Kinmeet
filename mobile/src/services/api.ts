@@ -3,8 +3,14 @@ import * as SecureStore from 'expo-secure-store';
 import { TOKEN_KEY } from '../constants/storage';
 import type {
   AuthResponse,
+  GetConnectionRequestsResponse,
+  GetConnectionsResponse,
+  GetMatchesResponse,
   AvailabilityResponse,
+  GetConversationResponse,
+  GetConversationsResponse,
   GetProfileResponse,
+  GetUserProfileResponse,
   MessageResponse,
   RegisterPayload,
 } from '../types';
@@ -127,6 +133,11 @@ export const profileAPI = {
     return response.data;
   },
 
+  getUserProfile: async (userId: string) => {
+    const response = await api.get<GetUserProfileResponse>(`/profile/${userId}`);
+    return response.data;
+  },
+
   /** Uploads a local image (e.g. from expo-image-picker) as the profile photo. */
   uploadPhoto: async (photo: LocalPhoto) => {
     const formData = new FormData();
@@ -135,6 +146,83 @@ export const profileAPI = {
     const response = await api.post<MessageResponse>('/profile/photo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return response.data;
+  },
+};
+
+export const matchingAPI = {
+  getMatches: async () => {
+    const response = await api.get<GetMatchesResponse>('/matching');
+    return response.data;
+  },
+
+  sendMeetRequest: async (receiverId: string) => {
+    const response = await api.post<MessageResponse>('/matching/meet', { receiverId });
+    return response.data;
+  },
+
+  passUser: async (userId: string) => {
+    const response = await api.post<MessageResponse>('/matching/pass', { userId });
+    return response.data;
+  },
+};
+
+export const connectionsAPI = {
+  getConnections: async () => {
+    const response = await api.get<GetConnectionsResponse>('/connections');
+    return response.data;
+  },
+
+  getConnectionRequests: async () => {
+    const response = await api.get<GetConnectionRequestsResponse>('/connections/requests');
+    return response.data;
+  },
+
+  acceptRequest: async (requestId: string) => {
+    const response = await api.post<MessageResponse>(`/connections/requests/${requestId}/accept`);
+    return response.data;
+  },
+
+  ignoreRequest: async (requestId: string) => {
+    const response = await api.post<MessageResponse>(`/connections/requests/${requestId}/ignore`);
+    return response.data;
+  },
+
+  removeConnection: async (otherUserId: string) => {
+    const response = await api.delete<MessageResponse>(`/connections/${otherUserId}`);
+    return response.data;
+  },
+};
+
+export const chatAPI = {
+  getConversations: async () => {
+    const response = await api.get<GetConversationsResponse>('/chat/conversations');
+    return response.data;
+  },
+
+  /** With no cursor, the newest page; with the previous page's `nextCursor`, the page before it. */
+  getConversation: async (userId: string, cursor: string | null) => {
+    const response = await api.get<GetConversationResponse>(`/chat/conversations/${userId}`, {
+      params: cursor ? { cursor } : {},
+    });
+    return response.data;
+  },
+
+  /** Marks the messages `senderId` sent this user as read (clears that conversation's unread count). */
+  markAsRead: async (senderId: string) => {
+    const response = await api.post<MessageResponse>('/chat/messages/read', { senderId });
+    return response.data;
+  },
+};
+
+export const blockAPI = {
+  blockUser: async (userId: string) => {
+    const response = await api.post<MessageResponse>('/block/block', { userId });
+    return response.data;
+  },
+
+  reportUser: async (userId: string, reason: string, details?: string) => {
+    const response = await api.post<MessageResponse>('/block/report', { userId, reason, details });
     return response.data;
   },
 };
