@@ -13,6 +13,11 @@ const settingsSections = [
 		title: 'Appearance',
 		description: 'Choose how KinMeet looks on your device'
 	},
+	{
+		path: '/settings/notifications',
+		title: 'Notifications',
+		description: 'Choose how you receive notifications'
+	},
   {
     path: '/settings/community-safety',
     title: 'Community & Safety',
