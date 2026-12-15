@@ -6,6 +6,7 @@ import {
     getAdminClearCookieOptions,
     issueAdminToken,
 } from '../services/adminAuthService';
+import { notificationService } from '../services/notificationService';
 import { listFeedback } from '../services/adminFeedbackService';
 import { listReports, updateReportStatus } from '../services/adminReportService';
 import type { ReportStatus } from '../models/Report';
@@ -51,6 +52,20 @@ export const listAdminReports = asyncHandler(async (req: Request, res: Response)
     const result = await listReports(page);
     return res.status(200).json({
         success: true,
+        ...result,
+    });
+});
+
+export const sendCommunityUpdate = asyncHandler(async (req: Request, res: Response) => {
+    const { subject, message, link } = req.body as {
+        subject: string;
+        message: string;
+        link?: string;
+    };
+    const result = await notificationService.notifyCommunityUpdate({ subject, message, link });
+    return res.status(200).json({
+        success: true,
+        message: 'Community update sent',
         ...result,
     });
 });
