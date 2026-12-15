@@ -3,6 +3,7 @@ import { ConnectionRequest } from '../models/ConnectionRequest';
 import { ACTIVE_ACCOUNT_FILTER, User, isAccountDeactivated } from '../models/User';
 import { areUsersBlocked } from '../models/Block';
 import { AppError } from '../middleware/errorHandler';
+import { notificationService, notifyInBackground } from './notificationService';
 
 const connectionPairFilter = (userId: string, otherUserId: string) => ({
     $or: [
@@ -77,6 +78,17 @@ export const acceptConnectionRequest = async (userId: string, requestId: string)
 
     const connection = new Connection({ user1, user2 });
     await connection.save();
+
+    // Tells the original sender their request was accepted, whichever channels they turned on.
+    notifyInBackground('accepted request', async () => {
+        const accepter = await User.findById(userId).select('firstName lastName').lean();
+        if (!accepter) return;
+        await notificationService.notifyAcceptedRequest({
+            senderUserId: request.sender.toString(),
+            accepterUserId: userId,
+            accepterDisplayName: `${accepter.firstName} ${accepter.lastName}`.trim(),
+        });
+    });
 
     return connection;
 };
