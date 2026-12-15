@@ -25,6 +25,9 @@ import BlockedAccounts from './components/settings/BlockedAccounts';
 import AdminPage from './components/admin/AdminPage';
 import AppearanceSettings from './components/settings/ApperanceSettings';
 import { ThemeProvider } from './contexts/ThemeProvider';
+import NotificationSettings from './components/settings/NotificationSettings';
+import PushNotifications from './components/settings/PushNotifications';
+import EmailNotifications from './components/settings/EmailNotifications';
 
 const UserProviders = () => (
   <AuthProvider>
@@ -66,6 +69,9 @@ const App = () => {
               <Route path="/settings" element={<SettingsPrivacy />} />
               <Route path="/settings/account" element={<AccountSettings />} />
 							<Route path="/settings/appearance" element={<AppearanceSettings />} />
+							<Route path="/settings/notifications" element={<NotificationSettings />} />
+							<Route path="/settings/notifications/push" element={<PushNotifications />} />
+							<Route path="/settings/notifications/email" element={<EmailNotifications />} />
               <Route path="/settings/community-safety" element={<CommunitySafety />} />
               <Route path="/settings/support" element={<Support />} />
               <Route path="/settings/support/contact" element={<ContactSupport />} />

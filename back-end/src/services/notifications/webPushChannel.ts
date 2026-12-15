@@ -1,8 +1,7 @@
 import admin from 'firebase-admin';
 import { FIREBASE_SERVICE_ACCOUNT_JSON, WEB_APP_URL } from '../../config/env';
 import { DeviceSubscription, WEB_PUSH_CHANNEL } from '../../models/DeviceSubscription';
-import type { ChatNotificationEnvelope, NotificationChannel } from './types';
-import type { MessageType } from '../../models/Message';
+import { describeChatMessage, type ChatNotificationEnvelope, type NotificationChannel } from './types';
 
 let firebaseApp: admin.app.App | undefined;
 
@@ -18,12 +17,6 @@ const getMessaging = (): admin.messaging.Messaging | null => {
         });
     }
     return admin.messaging(firebaseApp);
-};
-
-const NOTIFICATION_SUBJECT: Record<MessageType, string> = {
-    text: 'a message',
-    image: 'a photo',
-    voice: 'a voice message',
 };
 
 const isInvalidTokenError = (code: string | undefined): boolean =>
@@ -117,7 +110,7 @@ export const webPushChannel: NotificationChannel & {
     sendToUser: async (userId: string, envelope: ChatNotificationEnvelope) => {
         await sendToDevices(userId, {
             title: 'KinMeet',
-            body: `${envelope.senderDisplayName} sent you ${NOTIFICATION_SUBJECT[envelope.messageType ?? 'text']}`,
+            body: describeChatMessage(envelope.senderDisplayName, envelope.messageType),
             clickPath: `/chat/${envelope.senderUserId}`,
             data: {
                 type: 'chat_message',

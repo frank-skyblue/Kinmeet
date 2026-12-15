@@ -170,7 +170,83 @@ describe('emailService.newPeopleNearbyEmail', () => {
     it('escapes the name in the HTML', () => {
         const email = emailService.newPeopleNearbyEmail({ ...options, firstName: '<img src=x onerror=alert(1)>' });
 
-        expect(email.html).not.toContain('<img src=x');
-        expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+              expect(email.html).not.toContain('<img src=x');
+      expect(email.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    });
+});
+
+describe('emailService notification emails', () => {
+    const sent = () => sendMock.mock.calls[0]![0] as {
+        to: string;
+        subject: string;
+        html: string;
+        text: string;
+    };
+
+    beforeEach(() => {
+        sendMock.mockReset();
+        sendMock.mockResolvedValue({ data: { id: 'msg_123' }, error: null });
+        envMock.NODE_ENV = 'production';
+    });
+
+    it('describes a new message without its text', async () => {
+        await emailService.sendNewMessageEmail({
+            to: 'user@example.com',
+            firstName: 'Ana',
+            senderName: 'Ada Lovelace',
+            messageType: 'image',
+            chatLink: 'https://app.example.com/chat/42',
+        });
+
+        const email = sent();
+        expect(email.to).toBe('user@example.com');
+        expect(email.subject).toBe('Ada Lovelace sent you a photo on KinMeet');
+        expect(email.html).toContain('https://app.example.com/chat/42');
+        expect(email.html).toContain('Open chat');
+        expect(email.text).toContain('Ada Lovelace sent you a photo');
+    });
+
+    it('links a connection request to the connections page', async () => {
+        await emailService.sendConnectionRequestEmail({
+            to: 'user@example.com',
+            firstName: 'Ana',
+            senderName: 'Grace Hopper',
+            connectionsLink: 'https://app.example.com/connections',
+        });
+
+        const email = sent();
+        expect(email.subject).toBe('Grace Hopper wants to connect with you on KinMeet');
+        expect(email.html).toContain('https://app.example.com/connections');
+        expect(email.html).toContain('View request');
+    });
+
+    it('links an accepted request to the new chat', async () => {
+        await emailService.sendAcceptedRequestEmail({
+            to: 'user@example.com',
+            firstName: 'Ana',
+            accepterName: 'Ben Ito',
+            chatLink: 'https://app.example.com/chat/7',
+        });
+
+        const email = sent();
+        expect(email.subject).toBe('Ben Ito accepted your connection request on KinMeet');
+        expect(email.html).toContain('https://app.example.com/chat/7');
+        expect(email.html).toContain('Send a message');
+    });
+
+    it('builds a community update from the admin text and escapes it', () => {
+        const email = emailService.communityUpdateEmail({
+            to: 'user@example.com',
+            firstName: 'Ana',
+            subject: 'Big news',
+            message: '<b>Hello</b> community',
+            link: 'https://app.example.com/discover',
+        });
+
+        expect(email.subject).toBe('Big news');
+        expect(email.html).toContain('&lt;b&gt;Hello&lt;/b&gt; community');
+        expect(email.html).not.toContain('<b>Hello</b>');
+        expect(email.html).toContain('https://app.example.com/discover');
+        expect(email.text).toContain('Hello');
     });
 });

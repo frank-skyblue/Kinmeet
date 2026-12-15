@@ -21,7 +21,17 @@ import { registerWebPushForCurrentUser } from '../../../services/pushNotificatio
 
 /** A fake server: GET returns what was last saved; PATCH merges the channels sent. */
 let saved: ChannelPreferences;
-const respond = () => ({ success: true, preferences: { newPeopleNearby: { ...saved } } });
+const OFF = { email: false, push: false };
+const respond = () => ({
+  success: true,
+  preferences: {
+    newPeopleNearby: { ...saved },
+    newMessages: OFF,
+    connectionRequests: OFF,
+    acceptedRequests: OFF,
+    communityUpdates: OFF,
+  },
+});
 
 const renderEmptyState = (kind: 'community_growing' | 'all_caught_up' = 'all_caught_up') =>
   render(<DiscoverEmptyState kind={kind} />);
@@ -38,7 +48,7 @@ describe('DiscoverEmptyState alerts', () => {
     vi.mocked(notificationsAPI.getPreferences).mockImplementation(async () => respond());
     vi.mocked(notificationsAPI.updatePreferences).mockImplementation(
       async ({ newPeopleNearby }: UpdateNotificationPreferencesPayload) => {
-        saved = { ...saved, ...newPeopleNearby };
+        saved = { ...saved, ...(newPeopleNearby ?? {}) };
         return respond();
       },
     );

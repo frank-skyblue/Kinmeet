@@ -6,10 +6,11 @@ import {
     adminReportIdParams,
     listAdminFeedbackQuerySchema,
     listAdminReportsQuerySchema,
+    sendCommunityUpdateSchema,
     updateAdminReportStatusSchema,
 } from '../middleware/schemas';
 import { corsOrigins } from '../config/cors';
-import { adminLogin, adminLogout, adminSession, listAdminFeedback, listAdminReports, updateAdminReportStatus, ADMIN_COOKIE_NAME, verifyAdminToken } from '../controllers/adminController';
+import { adminLogin, adminLogout, adminSession, listAdminFeedback, listAdminReports, sendCommunityUpdate, updateAdminReportStatus, ADMIN_COOKIE_NAME, verifyAdminToken } from '../controllers/adminController';
 
 const setAdminNoStore = (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -73,6 +74,12 @@ export const createAdminRouter = () => {
         validate(adminReportIdParams, 'params'),
         validate(updateAdminReportStatusSchema),
         updateAdminReportStatus,
+    );
+    router.post(
+        '/community-update',
+        authenticateAdmin,
+        validate(sendCommunityUpdateSchema),
+        sendCommunityUpdate,
     );
 
     return router;

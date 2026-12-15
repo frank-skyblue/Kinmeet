@@ -6,7 +6,7 @@ const sendEachMock = vi.fn();
 
 vi.mock('firebase-admin', () => ({
     default: {
-        initializeApp: vi.fn(),
+        initializeApp: vi.fn(() => ({ name: 'test-app' })),
         credential: { cert: vi.fn() },
         messaging: vi.fn(() => ({
             sendEach: sendEachMock,
@@ -14,20 +14,27 @@ vi.mock('firebase-admin', () => ({
     },
 }));
 
-vi.mock('../../config/env', () => ({
-    FIREBASE_SERVICE_ACCOUNT_JSON: {
-        type: 'service_account',
-        project_id: 'test',
-        private_key: 'dummy',
-        client_email: 'test@test.iam.gserviceaccount.com',
-    },
+const FIREBASE_ACCOUNT = {
+    type: 'service_account',
+    project_id: 'test',
+    private_key: 'dummy',
+    client_email: 'test@test.iam.gserviceaccount.com',
+};
+
+// Mutable so a test can turn Firebase off or blank the app URL, as a real deployment might.
+const envMock = vi.hoisted(() => ({
+    FIREBASE_SERVICE_ACCOUNT_JSON: null as Record<string, unknown> | null,
     WEB_APP_URL: 'https://app.example.com',
 }));
+
+vi.mock('../../config/env', () => envMock);
 
 import { webPushChannel } from '../../services/notifications/webPushChannel';
 
 describe('webPushChannel', () => {
     beforeEach(async () => {
+        envMock.FIREBASE_SERVICE_ACCOUNT_JSON = FIREBASE_ACCOUNT;
+        envMock.WEB_APP_URL = 'https://app.example.com';
         sendEachMock.mockReset();
         sendEachMock.mockResolvedValue({
             successCount: 1,
@@ -130,5 +137,110 @@ describe('webPushChannel', () => {
 
         expect(reached).toBe(0);
         expect(sendEachMock).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing and reports 0 when Firebase is not configured', async () => {
+        const userId = new mongoose.Types.ObjectId();
+        await DeviceSubscription.create({ userId, channel: WEB_PUSH_CHANNEL, token: 'fake-fcm-token' });
+        envMock.FIREBASE_SERVICE_ACCOUNT_JSON = null;
+
+        const reached = await webPushChannel.sendPush(userId.toString(), {
+            title: 'KinMeet',
+            body: 'Hi',
+            clickPath: '/discover',
+        });
+
+        expect(reached).toBe(0);
+        expect(sendEachMock).not.toHaveBeenCalled();
+        expect(await DeviceSubscription.countDocuments()).toBe(1);
+    });
+
+    it('omits the click link when the app URL is blank', async () => {
+        const userId = new mongoose.Types.ObjectId();
+        await DeviceSubscription.create({ userId, channel: WEB_PUSH_CHANNEL, token: 'fake-fcm-token' });
+        envMock.WEB_APP_URL = '';
+
+        await webPushChannel.sendPush(userId.toString(), {
+            title: 'KinMeet',
+            body: 'Hi',
+            clickPath: '/discover',
+        });
+
+        const [message] = sendEachMock.mock.calls[0]![0] as Array<Record<string, unknown>>;
+        expect(message).not.toHaveProperty('webpush');
+    });
+
+    it('keeps the replace-in-place tag but omits the link when the app URL is blank', async () => {
+        const userId = new mongoose.Types.ObjectId();
+        await DeviceSubscription.create({ userId, channel: WEB_PUSH_CHANNEL, token: 'fake-fcm-token' });
+        envMock.WEB_APP_URL = '';
+
+        await webPushChannel.sendPush(userId.toString(), {
+            title: 'KinMeet',
+            body: 'Hi',
+            clickPath: '/discover',
+            tag: 'kinmeet-new-people',
+        });
+
+        const [message] = sendEachMock.mock.calls[0]![0] as Array<{
+            webpush: { notification: { tag: string }; fcmOptions?: { link: string } };
+        }>;
+        expect(message!.webpush.notification.tag).toBe('kinmeet-new-people');
+        expect(message!.webpush.fcmOptions).toBeUndefined();
+    });
+
+    it('keeps the token and logs when FCM fails for another reason', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const userId = new mongoose.Types.ObjectId();
+        await DeviceSubscription.create({ userId, channel: WEB_PUSH_CHANNEL, token: 'busy-token' });
+        sendEachMock.mockResolvedValue({
+            successCount: 0,
+            failureCount: 1,
+            responses: [{
+                success: false,
+                error: { code: 'messaging/internal-error', message: 'try again later' },
+            }],
+        });
+
+        const reached = await webPushChannel.sendPush(userId.toString(), {
+            title: 'KinMeet',
+            body: 'Hi',
+            clickPath: '/discover',
+        });
+
+        expect(reached).toBe(0);
+        expect(error).toHaveBeenCalledWith(
+            '[webPushChannel] FCM send error:',
+            'messaging/internal-error',
+            'try again later',
+        );
+        expect(await DeviceSubscription.countDocuments()).toBe(1);
+    });
+
+    it('forgets only the rejected device when a user has several', async () => {
+        const userId = new mongoose.Types.ObjectId();
+        await DeviceSubscription.create({ userId, channel: WEB_PUSH_CHANNEL, token: 'phone-token' });
+        await DeviceSubscription.create({ userId, channel: WEB_PUSH_CHANNEL, token: 'laptop-token' });
+        sendEachMock.mockResolvedValue({
+            successCount: 1,
+            failureCount: 1,
+            responses: [
+                { success: true },
+                {
+                    success: false,
+                    error: { code: 'messaging/invalid-registration-token', message: 'bad token' },
+                },
+            ],
+        });
+
+        const reached = await webPushChannel.sendPush(userId.toString(), {
+            title: 'KinMeet',
+            body: 'Hi',
+            clickPath: '/discover',
+        });
+
+        expect(reached).toBe(1);
+        const remaining = await DeviceSubscription.find({ userId }).lean();
+        expect(remaining.map((sub) => sub.token)).toEqual(['phone-token']);
     });
 });

@@ -7,6 +7,7 @@ import { Feedback } from '../../models/Feedback';
 import { Report } from '../../models/Report';
 import { JWT_SECRET, resolveAdminPassKey } from '../../config/env';
 import { adminLoginSchema } from '../../middleware/schemas';
+import { notificationService } from '../../services/notificationService';
 
 const ADMIN_JWT_TYP = 'kinmeet-admin+jwt';
 const ADMIN_REQUEST_HEADER = 'X-KinMeet-Admin-Request';
@@ -563,6 +564,75 @@ describe('Admin Routes', () => {
         .send({ status: 'resolved' });
 
       expect(res.status).toBe(404);
+    });
+  });
+
+  describe('POST /api/admin/community-update', () => {
+    const adminCookie = async () => {
+      const loginRes = await request(app)
+        .post('/api/admin/login')
+        .set(adminHeaders)
+        .send({ password: ADMIN_PASSWORD });
+      return sessionCookie(loginRes);
+    };
+
+    it('requires an admin session and the CSRF headers', async () => {
+      const noSession = await request(app)
+        .post('/api/admin/community-update')
+        .set(adminHeaders)
+        .send({ subject: 'Hi', message: 'News' });
+      expect(noSession.status).toBe(401);
+
+      const cookie = await adminCookie();
+      const noCsrf = await request(app)
+        .post('/api/admin/community-update')
+        .set('Cookie', cookie)
+        .send({ subject: 'Hi', message: 'News' });
+      expect(noCsrf.status).toBe(403);
+    });
+
+    it('rejects an empty subject, empty message and an off-site link', async () => {
+      const cookie = await adminCookie();
+
+      for (const body of [
+        { subject: '   ', message: 'News' },
+        { subject: 'Hi', message: '   ' },
+        { subject: 'Hi', message: 'News', link: 'https://evil.example' },
+        { subject: 'Hi', message: 'News', link: '//evil.example' },
+      ]) {
+        const res = await request(app)
+          .post('/api/admin/community-update')
+          .set(adminHeaders)
+          .set('Cookie', cookie)
+          .send(body);
+        expect(res.status).toBe(400);
+      }
+    });
+
+    it('sends the update and reports how many subscribers it reached', async () => {
+      const spy = vi.spyOn(notificationService, 'notifyCommunityUpdate')
+        .mockResolvedValue({ emails: 2, pushes: 1 });
+      const cookie = await adminCookie();
+
+      const res = await request(app)
+        .post('/api/admin/community-update')
+        .set(adminHeaders)
+        .set('Cookie', cookie)
+        .send({ subject: 'Big news', message: 'Hello everyone', link: '/discover' });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        success: true,
+        message: 'Community update sent',
+        emails: 2,
+        pushes: 1,
+      });
+      expect(spy).toHaveBeenCalledWith({
+        subject: 'Big news',
+        message: 'Hello everyone',
+        link: '/discover',
+      });
+      spy.mockRestore();
     });
   });
 

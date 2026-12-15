@@ -5,6 +5,7 @@ import { ConnectionRequest } from '../models/ConnectionRequest';
 import { Block, areUsersBlocked } from '../models/Block';
 import { DiscoverPass } from '../models/DiscoverPass';
 import { AppError } from '../middleware/errorHandler';
+import { notificationService, notifyInBackground } from './notificationService';
 
 const otherUserId = (userId: string, a: Types.ObjectId, b: Types.ObjectId): string =>
     a.toString() === userId ? b.toString() : a.toString();
@@ -124,6 +125,17 @@ export const sendMeetRequest = async (userId: string, receiverId: string) => {
         status: 'pending'
     });
     await request.save();
+
+    // Tells the receiver by email and push, whichever they turned on.
+    notifyInBackground('connection request', async () => {
+        const sender = await User.findById(userId).select('firstName lastName').lean();
+        if (!sender) return;
+        await notificationService.notifyConnectionRequest({
+            receiverUserId: receiverId,
+            senderUserId: userId,
+            senderDisplayName: `${sender.firstName} ${sender.lastName}`.trim(),
+        });
+    });
 
     return request;
 };

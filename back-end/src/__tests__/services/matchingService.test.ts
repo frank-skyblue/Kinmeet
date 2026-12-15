@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { getDiscoverEmptyState, getMatches, sendMeetRequest } from '../../services/matchingService';
+import { notificationService } from '../../services/notificationService';
 import { createTestUser } from '../helpers';
 import { Connection } from '../../models/Connection';
 import { ConnectionRequest } from '../../models/ConnectionRequest';
@@ -162,6 +163,21 @@ describe('matchingService', () => {
       expect(request.status).toBe('pending');
       expect(request.sender.toString()).toBe(userA._id.toString());
       expect(request.receiver.toString()).toBe(userB._id.toString());
+    });
+
+    it('tells the receiver about the request in the background', async () => {
+      const notify = vi.spyOn(notificationService, 'notifyConnectionRequest').mockResolvedValue();
+      const userA = await createTestUser({ email: 'a@test.com', firstName: 'Ana', lastName: 'Lopez' });
+      const userB = await createTestUser({ email: 'b@test.com' });
+
+      await sendMeetRequest(userA._id.toString(), userB._id.toString());
+
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({
+        receiverUserId: userB._id.toString(),
+        senderUserId: userA._id.toString(),
+        senderDisplayName: 'Ana Lopez',
+      }));
+      notify.mockRestore();
     });
 
     it('throws on duplicate request', async () => {

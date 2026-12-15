@@ -403,19 +403,25 @@ export type AlertChannel = 'email' | 'push';
 
 export type ChannelPreferences = Record<AlertChannel, boolean>;
 
+export type NotificationPreferenceType =
+    | 'newPeopleNearby'
+    | 'newMessages'
+    | 'connectionRequests'
+    | 'acceptedRequests'
+    | 'communityUpdates';
+
 /** Shared by Discover's Manage alerts panel and Settings → Notifications. */
-export interface NotificationPreferences {
-    newPeopleNearby: ChannelPreferences;
-}
+export type NotificationPreferences = Record<NotificationPreferenceType, ChannelPreferences>;
 
 export interface NotificationPreferencesResponse {
     success: boolean;
     preferences: NotificationPreferences;
 }
 
-export interface UpdateNotificationPreferencesPayload {
-    newPeopleNearby: Partial<ChannelPreferences>;
-}
+/** Only the types and channels sent are changed; the rest keep their saved value. */
+export type UpdateNotificationPreferencesPayload = Partial<
+    Record<NotificationPreferenceType, Partial<ChannelPreferences>>
+>;
 
 export type {
     ChatMarkReadPayload,

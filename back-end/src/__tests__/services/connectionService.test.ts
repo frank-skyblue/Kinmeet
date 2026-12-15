@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { notificationService } from '../../services/notificationService';
 import {
   getConnectionRequests,
   acceptConnectionRequest,
@@ -41,6 +42,30 @@ describe('connectionService', () => {
   });
 
   describe('acceptConnectionRequest', () => {
+    it('tells the sender the request was accepted, in the background', async () => {
+      const notify = vi.spyOn(notificationService, 'notifyAcceptedRequest').mockResolvedValue();
+      const sender = await createTestUser({ email: 'sender-notify@test.com' });
+      const receiver = await createTestUser({
+        email: 'receiver-notify@test.com',
+        firstName: 'Ben',
+        lastName: 'Ito',
+      });
+      const req = await ConnectionRequest.create({
+        sender: sender._id,
+        receiver: receiver._id,
+        status: 'pending',
+      });
+
+      await acceptConnectionRequest(receiver._id.toString(), req._id.toString());
+
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({
+        senderUserId: sender._id.toString(),
+        accepterUserId: receiver._id.toString(),
+        accepterDisplayName: 'Ben Ito',
+      }));
+      notify.mockRestore();
+    });
+
     it('creates a Connection and marks request as accepted', async () => {
       const sender = await createTestUser({ email: 'sender@test.com' });
       const receiver = await createTestUser({ email: 'receiver@test.com' });

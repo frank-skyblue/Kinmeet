@@ -9,6 +9,7 @@ import {
     NEW_PEOPLE_ALERT_COOLDOWN_MS,
     NEW_PEOPLE_PUSH_TAG,
     newPeopleAlertService,
+    notifyGroupInBackground,
 } from '../../services/newPeopleAlertService';
 
 const GROUP = { homeCountry: 'France', currentCountry: 'Canada' };
@@ -259,6 +260,30 @@ describe('newPeopleAlertService', () => {
 
             expect(await newPeopleAlertService.notifyGroup(GROUP, at(minutes(1)))).toBe(0);
             expect(await lastAlertAt(subscriber)).toBeUndefined();
+        });
+
+        it('releases the claim when the push channel throws', async () => {
+            const subscriber = await createSubscriber('sub@test.com', { push: true });
+            await createArrival('new@test.com', T0);
+            sendPush.mockRejectedValueOnce(new Error('FCM down'));
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            expect(await newPeopleAlertService.notifyGroup(GROUP, at(minutes(1)))).toBe(0);
+            expect(await lastAlertAt(subscriber)).toBeUndefined();
+        });
+
+        it('logs a failed background alert instead of throwing', async () => {
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const notify = vi.spyOn(newPeopleAlertService, 'notifyGroup')
+                .mockRejectedValue(new Error('boom'));
+
+            notifyGroupInBackground(GROUP);
+
+            await vi.waitFor(() => expect(error).toHaveBeenCalledWith(
+                '[newPeopleAlerts] instant alert failed:',
+                expect.any(Error),
+            ));
+            notify.mockRestore();
         });
     });
 });

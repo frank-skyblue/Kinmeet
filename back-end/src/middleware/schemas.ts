@@ -4,10 +4,10 @@ import { FEEDBACK_CATEGORIES } from '../models/Feedback';
 import { REPORT_REASONS, REPORT_STATUSES } from '../models/Report';
 import { SUPPORT_ISSUE_TYPES } from '../models/SupportRequest';
 import {
-    CHAT_MEDIA_KINDS,
-    CHAT_MEDIA_LIMITS,
-    CHAT_THUMBNAIL_MAX_LENGTH,
-    CHAT_WAVEFORM_MAX_BARS,
+	CHAT_MEDIA_KINDS,
+	CHAT_MEDIA_LIMITS,
+	CHAT_THUMBNAIL_MAX_LENGTH,
+	CHAT_WAVEFORM_MAX_BARS,
 } from '../config/chatMedia';
 
 export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid ID format');
@@ -287,14 +287,44 @@ export const registerNotificationDeviceSchema = z.object({
 
 export const unregisterNotificationDeviceSchema = registerNotificationDeviceSchema;
 
-export const updateNotificationPreferencesSchema = z.object({
-    newPeopleNearby: z
-        .object({ email: z.boolean().optional(), push: z.boolean().optional() })
-        .strict()
-        .refine((value) => value.email !== undefined || value.push !== undefined, {
-            message: 'Choose email or push to update',
-        }),
-}).strict();
+/**
+ * One notification type's change: at least one channel named, nothing else allowed.
+ * Optional, so a request can update a single type.
+ */
+const notificationChannelChanges = z
+	.object({ email: z.boolean().optional(), push: z.boolean().optional() })
+	.strict()
+	.refine((value) => value.email !== undefined || value.push !== undefined, {
+		message: 'Choose email or push to update',
+	})
+	.optional();
+
+export const updateNotificationPreferencesSchema = z
+	.object({
+		newPeopleNearby: notificationChannelChanges,
+		newMessages: notificationChannelChanges,
+		connectionRequests: notificationChannelChanges,
+		acceptedRequests: notificationChannelChanges,
+		communityUpdates: notificationChannelChanges,
+	})
+	.strict()
+	.refine((value) => Object.keys(value).length > 0, {
+		message: 'Choose at least one notification type to update',
+	});
+
+export const sendCommunityUpdateSchema = z.object({
+	subject: z.string().trim().min(1, 'Subject is required').max(150, 'Subject is too long'),
+	message: z.string().trim().min(1, 'Message is required').max(2000, 'Message is too long'),
+	// An app path, so the email link and the push click stay on the KinMeet site.
+	link: z
+		.string()
+		.trim()
+		.max(300, 'Link is too long')
+		.refine((value) => value.startsWith('/') && !value.startsWith('//'), {
+			message: 'Link must be an app path, such as /discover',
+		})
+		.optional(),
+});
 
 export const changeEmailSchema = z.object({
     newEmail: z
