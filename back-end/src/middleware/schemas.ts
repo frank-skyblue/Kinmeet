@@ -272,6 +272,8 @@ export const resetPasswordSchema = z.object({
 
 export const userIdParams = objectIdParam('userId');
 
+export const usernameParams = z.object({ username: usernameField });
+
 /** `cursor`: the id of the oldest message already loaded, from the previous batch's `nextCursor`. */
 export const conversationQuerySchema = z.object({
     cursor: objectId.optional(),

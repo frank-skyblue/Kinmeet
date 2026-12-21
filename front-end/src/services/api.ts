@@ -168,6 +168,11 @@ export const profileAPI = {
     return response.data;
   },
 
+  getUserProfileByUsername: async (username: string) => {
+    const response = await api.get(`/profile/${encodeURIComponent(username)}`);
+    return response.data;
+  },
+
   updateProfile: async (data: UpdateProfilePayload) => {
     const response = await api.put('/profile/me', data);
     return response.data;

@@ -19,30 +19,38 @@ export const getProfile = async (userId: string) => {
     return user;
 };
 
-export const getUserProfile = async (requesterId: string, targetUserId: string) => {
-    // Blocks hide the pair from each other in both directions. Reported as 404 so a
-    // blocked viewer cannot tell a block apart from a deleted account.
-    if (await areUsersBlocked(requesterId, targetUserId)) {
-        throw new AppError(404, 'User not found');
-    }
+type ProfileLookup = { _id: string } | { username: string };
 
-    const connection = await Connection.findOne({
-        $or: [
-            { user1: requesterId, user2: targetUserId },
-            { user1: targetUserId, user2: requesterId }
-        ]
-    });
-
-    const selectFields = connection
-        ? '-password -blockedUsers'
-        : '-password -lastName -blockedUsers';
-
-    // Deactivated accounts are reported as 404 too, so viewers aren't told why.
-    const user = await User.findOne({ _id: targetUserId, ...ACTIVE_ACCOUNT_FILTER }).select(selectFields);
+const loadUserProfile = async (requesterId: string, lookup: ProfileLookup) => {
+    const user = await User.findOne({ ...lookup, ...ACTIVE_ACCOUNT_FILTER }).select('-password -blockedUsers');
     if (!user) throw new AppError(404, 'User not found');
+    const targetUserId = user._id.toString();
 
-    return { user, isConnected: !!connection };
+    const [blocked, connection] = await Promise.all([
+        areUsersBlocked(requesterId, targetUserId),
+        Connection.exists({
+            $or: [
+                { user1: requesterId, user2: targetUserId },
+                { user1: targetUserId, user2: requesterId },
+            ],
+        }),
+    ]);
+    if (blocked) throw new AppError(404, 'User not found');
+
+    const { lastName, ...withoutLastName } = user.toObject();
+    const profile: typeof withoutLastName & { lastName?: string } = connection
+        ? { ...withoutLastName, lastName }
+        : withoutLastName;
+
+    return { user: profile, isConnected: Boolean(connection) };
 };
+
+export const getUserProfile = (requesterId: string, targetUserId: string) =>
+    loadUserProfile(requesterId, { _id: targetUserId });
+
+/** `username` arrives lowercased by usernameParams, matching how usernames are stored. */
+export const getUserProfileByUsername = (requesterId: string, username: string) =>
+    loadUserProfile(requesterId, { username });
 
 export const updateProfile = async (userId: string, updates: Record<string, unknown>) => {
     delete updates.email;

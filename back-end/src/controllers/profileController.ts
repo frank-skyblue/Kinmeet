@@ -8,9 +8,9 @@ export const getProfile = asyncHandler(async (req: AuthRequest, res: Response) =
     return res.status(200).json({ success: true, user });
 });
 
-export const getUserProfile = asyncHandler(async (req: AuthRequest, res: Response) => {
-    const { userId: targetUserId } = req.params;
-    const result = await profileService.getUserProfile(req.user!.id, targetUserId);
+export const getUserProfileByUsername = asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { username } = req.params;
+    const result = await profileService.getUserProfileByUsername(req.user!.id, username);
     return res.status(200).json({ success: true, ...result });
 });
 

@@ -153,6 +153,7 @@ export interface GetConversationsResponse {
 export interface Match {
     _id: string;
     firstName: string;
+    username: string;
     about?: string;
     jobTitle?: string;
     company?: string;
@@ -185,6 +186,7 @@ export interface Connection {
     _id: string;
     firstName: string;
     lastName: string;
+    username: string;
     homeCountry: string;
     currentProvince: string;
     currentCountry: string;
@@ -221,6 +223,7 @@ export interface GetBlockedUsersResponse {
 export interface ConnectionRequestSender {
     _id: string;
     firstName: string;
+    username: string;
     dateOfBirth: string;
     homeCountry: string;
     currentProvince: string;

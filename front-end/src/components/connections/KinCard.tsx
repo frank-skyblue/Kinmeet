@@ -90,7 +90,7 @@ const KinCard: React.FC<KinCardProps> = ({
   return (
     <article className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-kin border border-border bg-surface px-3.5 py-3 transition-shadow hover:shadow-kin-soft sm:gap-x-4 sm:px-4">
       <Link
-        to={`/profile/${connection._id}`}
+        to={`/profile/${connection.username}`}
         aria-label={`View ${fullName}'s profile`}
         onClick={onOpenProfile}
         className="absolute inset-0 z-0 rounded-kin focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

@@ -62,7 +62,7 @@ const App = () => {
                 element={<Navigate to="/connections?tab=requests" replace />}
               />
               <Route path="/profile" element={<Profile />} />
-              <Route path="/profile/:userId" element={<Profile />} />
+              <Route path="/profile/:username" element={<Profile />} />
               <Route path="/settings" element={<SettingsPrivacy />} />
               <Route path="/settings/account" element={<AccountSettings />} />
 							<Route path="/settings/appearance" element={<AppearanceSettings />} />
@@ -73,7 +73,7 @@ const App = () => {
               <Route path="/settings/privacy" element={<PrivacyManagement />} />
               <Route path="/settings/privacy/blocked-accounts" element={<BlockedAccounts />} />
               <Route path="/chat" element={<Chat />} />
-              <Route path="/chat/:userId" element={<Chat />} />
+              <Route path="/chat/:username" element={<Chat />} />
             </Route>
           </Route>
 

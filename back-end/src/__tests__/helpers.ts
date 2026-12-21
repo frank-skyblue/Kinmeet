@@ -48,6 +48,7 @@ export const createTestServer = () => {
 
 interface TestUserData {
   email: string;
+  username?: string;
   password: string;
   firstName: string;
   lastName: string;
