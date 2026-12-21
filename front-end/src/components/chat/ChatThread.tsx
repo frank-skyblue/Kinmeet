@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { chatAPI, profileAPI, getPhotoUrl } from '../../services/api';
+import { chatAPI, getPhotoUrl } from '../../services/api';
 import { useAuth } from '../../contexts/useAuth';
 import { useSocket } from '../../contexts/useSocket';
 import { useChatInbox } from '../../contexts/chatInboxContext';
@@ -15,7 +15,6 @@ import type {
   ChatSendMessagePayload,
   ChatTypingPayload,
   ChatUserTypingPayload,
-  UserProfile,
 } from '../../types';
 import { primaryActionClass } from '../../constants/ui';
 import {
@@ -62,9 +61,6 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   const navigate = useNavigate();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState('');
-  const [otherUser, setOtherUser] = useState<
-    Pick<UserProfile, '_id' | 'firstName' | 'lastName' | 'photo' | 'currentProvince' | 'currentCountry'> | null
-  >(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -94,10 +90,8 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   // A photo chosen in one conversation must not be sent in the next.
   useEffect(() => () => setStaged(null), [userId, setStaged]);
   const messageDateGroups = groupMessagesByDate(messages);
-  // History stays readable, but a deactivated peer has no profile and can't receive messages.
-  const isPeerUnavailable = Boolean(
-    conversations.find((conversation) => conversation.user?._id === userId)?.user?.unavailable,
-  );
+  const otherUser = conversations.find((conversation) => conversation.user?._id === userId)?.user ?? null;
+  const isPeerUnavailable = Boolean(otherUser?.unavailable);
 
   // Free the local preview copies of any unsent media when leaving the conversation.
   useEffect(() => {
@@ -114,7 +108,6 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
     isNearBottomRef.current = true;
     setOlderCursor(null);
     loadConversation();
-    loadUserProfile();
   }, [userId]);
 
   useEffect(() => {
@@ -232,17 +225,6 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
     const list = event.currentTarget;
     isNearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
     if (list.scrollTop < LOAD_OLDER_THRESHOLD_PX) void loadOlderMessages();
-  };
-
-  const loadUserProfile = async () => {
-    try {
-      const response = await profileAPI.getUserProfile(userId);
-      if (response.success) {
-        setOtherUser(response.user);
-      }
-    } catch (err: unknown) {
-      console.error('Failed to load user profile:', err);
-    }
   };
 
   const scrollToBottom = () => {
@@ -502,6 +484,32 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
     );
   }
 
+  // Photo, name and location shown in the header.
+  const peerIdentity = otherUser && (
+    <>
+      {otherUser.photo ? (
+        <img
+          src={getPhotoUrl(otherUser.photo)}
+          alt=""
+          className="h-10 w-10 shrink-0 rounded-full object-cover shadow-kin-soft md:h-12 md:w-12"
+        />
+      ) : (
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-kin-coral to-kin-teal text-lg font-bold font-montserrat text-white shadow-kin-soft md:h-12 md:w-12 md:text-xl">
+          {otherUser.firstName.charAt(0)}
+        </div>
+      )}
+
+      <div className="min-w-0 text-left">
+        <h2 className="truncate font-montserrat text-base font-bold text-foreground md:text-lg">
+          {otherUser.firstName} {otherUser.lastName}
+        </h2>
+        <p className="truncate font-inter text-xs text-muted md:text-sm">
+          {otherUser.currentProvince}, {otherUser.currentCountry}
+        </p>
+      </div>
+    </>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas">
       <div className="shrink-0 border-b border-border bg-surface px-4 py-4 shadow-kin-soft md:px-6">
@@ -532,33 +540,16 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
                   Unavailable
                 </h2>
               </div>
-            ) : otherUser && (
+            ) : otherUser?.username ? (
               <Link
-                to={`/profile/${userId}`}
+                to={`/profile/${otherUser.username}`}
                 className="flex min-w-0 items-center gap-3 rounded-kin-sm outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:gap-4"
                 aria-label={`View ${otherUser.firstName} ${otherUser.lastName}'s profile`}
               >
-                {otherUser.photo ? (
-                  <img
-                    src={getPhotoUrl(otherUser.photo)}
-                    alt=""
-                    className="h-10 w-10 shrink-0 rounded-full object-cover shadow-kin-soft md:h-12 md:w-12"
-                  />
-                ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-kin-coral to-kin-teal text-lg font-bold font-montserrat text-white shadow-kin-soft md:h-12 md:w-12 md:text-xl">
-                    {otherUser.firstName.charAt(0)}
-                  </div>
-                )}
-
-                <div className="min-w-0 text-left">
-                  <h2 className="truncate font-montserrat text-base font-bold text-foreground md:text-lg">
-                    {otherUser.firstName} {otherUser.lastName}
-                  </h2>
-                  <p className="truncate font-inter text-xs text-muted md:text-sm">
-                    {otherUser.currentProvince}, {otherUser.currentCountry}
-                  </p>
-                </div>
+                {peerIdentity}
               </Link>
+            ) : otherUser && (
+              <div className="flex min-w-0 items-center gap-3 md:gap-4">{peerIdentity}</div>
             )}
           </div>
 

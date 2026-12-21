@@ -23,6 +23,7 @@ const mockRequests = [
     _id: "req-1",
     sender: {
       _id: "user-2",
+      username: "marie",
       firstName: "Marie",
       dateOfBirth: THIRTY_YEARS_OLD,
       homeCountry: "France",
