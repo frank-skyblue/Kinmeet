@@ -23,10 +23,11 @@ jest.mock('../../../services/api', () => ({
   getPhotoUrl: (path: string) => path,
 }));
 
-const kin = (id: string, firstName: string, lastName: string, extra: Partial<Connection> = {}): Connection => ({
+const kin = (id: string, firstName: string, lastName: string, username: string, extra: Partial<Connection> = {}): Connection => ({
   _id: id,
   firstName,
   lastName,
+  username,
   homeCountry: 'Poland',
   currentProvince: 'Ontario',
   currentCountry: 'Canada',
@@ -52,8 +53,8 @@ const request = (id: string, firstName: string, dateOfBirth?: string): Connectio
   },
 });
 
-const marie = kin('k1', 'Marie', 'Curie', { connectedAt: '2026-10-05T12:00:00.000Z' });
-const pierre = kin('k2', 'Pierre', 'Curie');
+const marie = kin('k1', 'Marie', 'Curie', 'mar_c', { connectedAt: '2026-10-05T12:00:00.000Z' });
+const pierre = kin('k2', 'Pierre', 'Curie', 'pie_c');
 
 const mockNavigate = jest.fn();
 let focusListener: (() => void) | undefined;

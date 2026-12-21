@@ -95,15 +95,16 @@ const TypingIndicator = ({ name }: { name: string }) => (
 /** A conversation with one kin (port of the web ChatThread, text messages). */
 export const ChatThreadScreen = ({ navigation, route }: ChatThreadScreenProps) => (
   // Keyed so opening another conversation starts fresh instead of mixing two threads' state.
-  <ChatThread key={route.params.userId} userId={route.params.userId} navigation={navigation} />
+  <ChatThread key={route.params.userId} userId={route.params.userId} username={route.params.username} navigation={navigation} />
 );
 
 type ChatThreadProps = {
   userId: string;
+  username: string
   navigation: ChatThreadScreenProps['navigation'];
 };
 
-const ChatThread = ({ userId, navigation }: ChatThreadProps) => {
+const ChatThread = ({ userId, username, navigation }: ChatThreadProps) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { socket, isConnected } = useSocket();
@@ -385,7 +386,7 @@ const ChatThread = ({ userId, navigation }: ChatThreadProps) => {
   };
 
   const openProfile = () =>
-    navigation.navigate('Profile', { screen: 'ProfileView', params: { userId }, initial: false });
+    navigation.navigate('Profile', { screen: 'ProfileView', params: { username }, initial: false });
 
   const renderBody = () => {
     if (isLoading) {

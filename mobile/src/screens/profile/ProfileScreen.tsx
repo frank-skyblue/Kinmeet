@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavButton } from '../../components/common/NavButton';
 import { ProfileDetails } from '../../components/profile/ProfileDetails';
 import { useAuth } from '../../contexts/useAuth';
@@ -9,10 +10,12 @@ import type { ProfileStackParamList } from '../../navigation/types';
 import { profileAPI } from '../../services/api';
 import type { UserProfile } from '../../types';
 import { getErrorMessage } from '../../utils/error';
+import { COLORS } from '../../constants/colors';
 
 type ProfileScreenProps = NativeStackScreenProps<ProfileStackParamList, 'ProfileHome'>;
 
 export const ProfileScreen = ({ navigation }: ProfileScreenProps) => {
+  const insets = useSafeAreaInsets();
   const { logout } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -67,10 +70,14 @@ export const ProfileScreen = ({ navigation }: ProfileScreenProps) => {
   };
 
   return (
-    <ScrollView className="flex-1 bg-kin-beige" contentContainerClassName="px-4 py-8">
+    <ScrollView
+      className="flex-1 bg-kin-beige"
+      contentContainerClassName="px-4 pb-8"
+      contentContainerStyle={{ paddingTop: insets.top + 16 }}
+    >
       {isLoading ? (
         <View className="items-center py-16" accessibilityLabel="Loading profile">
-          <ActivityIndicator accessibilityLabel="Loading profile" />
+          <ActivityIndicator color={COLORS.coral} accessibilityLabel="Loading profile" />
           <Text className="mt-4 text-kin-navy">Loading profile...</Text>
         </View>
       ) : null}

@@ -36,8 +36,8 @@ export const ConnectionsScreen = ({ navigation }: ConnectionsScreenProps) => {
   }, [navigation, refetchConnectionRequests]);
 
   // Back from the profile/thread returns here, so keep the stack's first screen under it.
-  const openProfile = (userId: string) =>
-    navigation.navigate('Profile', { screen: 'ProfileView', params: { userId }, initial: false });
+  const openProfile = (username: string) =>
+    navigation.navigate('Profile', { screen: 'ProfileView', params: { username }, initial: false });
 
   const openChat = (userId: string) =>
     navigation.navigate('Chat', { screen: 'ChatThread', params: { userId }, initial: false });
