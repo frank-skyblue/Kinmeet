@@ -6,6 +6,7 @@ import ConnectionsList from "../ConnectionsList";
 const mockConnections = [
   {
     _id: "conn-1",
+    username: "marie",
     firstName: "Marie",
     lastName: "Dupont",
     homeCountry: "France",
@@ -18,6 +19,7 @@ const mockConnections = [
 ];
 
 const baseMockConnection = {
+  username: "kin",
   lastName: "Test",
   homeCountry: "France",
   currentProvince: "Ontario",
@@ -31,6 +33,7 @@ const buildMockConnections = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
     ...baseMockConnection,
     _id: `conn-${i + 1}`,
+    username: `kin${i + 1}`,
     firstName: `Kin${i + 1}`,
   }));
 
@@ -77,7 +80,7 @@ const renderList = (initialEntry = "/connections") =>
           }
         />
         <Route
-          path="/profile/:userId"
+          path="/profile/:username"
           element={<h1>Profile page</h1>}
         />
       </Routes>
@@ -220,9 +223,9 @@ describe("ConnectionsList", () => {
       expect(screen.getByText("Marie Dupont")).toBeInTheDocument(),
     );
 
-    await user.click(
-      screen.getByRole("link", { name: /view marie dupont's profile/i }),
-    );
+    const profileLink = screen.getByRole("link", { name: /view marie dupont's profile/i });
+    expect(profileLink).toHaveAttribute("href", "/profile/marie");
+    await user.click(profileLink);
 
     expect(await screen.findByRole("heading", { name: "Profile page" })).toBeInTheDocument();
   });

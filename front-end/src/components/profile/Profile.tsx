@@ -20,7 +20,7 @@ const Profile: React.FC = () => {
 	const navigate = useNavigate();
 	const showManageActions =
 		username === undefined ||
-		(user?.username !== undefined && username === user.username);
+		(user?.username !== undefined && username.toLowerCase() === user.username);
 
 	const [isProfilePictureOpen, setIsProfilePictureOpen] = useState(false);
 
@@ -43,7 +43,7 @@ const Profile: React.FC = () => {
 			setError('');
 			const loadOwn =
 				username === undefined ||
-				(user?.username !== undefined && username === user.username);
+				(user?.username !== undefined && username.toLowerCase() === user.username);
 			const response = loadOwn
 				? await profileAPI.getProfile()
 				: await profileAPI.getUserProfileByUsername(username!);

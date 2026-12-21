@@ -121,6 +121,7 @@ export interface ChatAttachmentReceipt {
 
 export interface ChatConversationUser {
     _id: string;
+    username?: string;
     firstName: string;
     lastName: string;
     photo?: string;

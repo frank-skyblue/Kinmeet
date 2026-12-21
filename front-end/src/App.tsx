@@ -73,7 +73,7 @@ const App = () => {
               <Route path="/settings/privacy" element={<PrivacyManagement />} />
               <Route path="/settings/privacy/blocked-accounts" element={<BlockedAccounts />} />
               <Route path="/chat" element={<Chat />} />
-              <Route path="/chat/:username" element={<Chat />} />
+              <Route path="/chat/:userId" element={<Chat />} />
             </Route>
           </Route>
 

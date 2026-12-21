@@ -39,7 +39,7 @@ const otherProfile: UserProfile = {
 vi.mock('../../../services/api', () => ({
   profileAPI: {
     getProfile: vi.fn(),
-    getUserProfile: vi.fn(),
+    getUserProfileByUsername: vi.fn(),
   },
 }));
 
@@ -47,6 +47,7 @@ vi.mock('../../../contexts/useAuth', () => ({
   useAuth: () => ({
     user: {
       id: 'user-1',
+      username: 'alex',
       email: 'me@example.com',
       firstName: 'Alex',
       lastName: 'Rivera',
@@ -76,7 +77,7 @@ const renderProfileAt = (path: string) =>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/profile" element={<Profile />} />
-          <Route path="/profile/:userId" element={<Profile />} />
+          <Route path="/profile/:username" element={<Profile />} />
         </Routes>
       </MemoryRouter>
     </ThemeContext.Provider>,
@@ -85,7 +86,7 @@ const renderProfileAt = (path: string) =>
 describe('Profile', () => {
   beforeEach(() => {
     vi.mocked(profileAPI.getProfile).mockReset();
-    vi.mocked(profileAPI.getUserProfile).mockReset();
+    vi.mocked(profileAPI.getUserProfileByUsername).mockReset();
   });
 
   it('loads own profile at /profile and shows manage actions', async () => {
@@ -95,33 +96,33 @@ describe('Profile', () => {
       expect(screen.getByRole('button', { name: /edit profile/i })).toBeInTheDocument();
     });
     expect(profileAPI.getProfile).toHaveBeenCalled();
-    expect(profileAPI.getUserProfile).not.toHaveBeenCalled();
+    expect(profileAPI.getUserProfileByUsername).not.toHaveBeenCalled();
   });
 
-  it('loads another user at /profile/:userId and hides edit/delete', async () => {
-    vi.mocked(profileAPI.getUserProfile).mockResolvedValue({
+  it('loads another user at /profile/:username and hides edit/delete', async () => {
+    vi.mocked(profileAPI.getUserProfileByUsername).mockResolvedValue({
       success: true,
       user: otherProfile,
       isConnected: true,
     });
-    renderProfileAt('/profile/other-9');
+    renderProfileAt('/profile/samlee');
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /sam lee/i })).toBeInTheDocument();
     });
-    expect(profileAPI.getUserProfile).toHaveBeenCalledWith('other-9');
+    expect(profileAPI.getUserProfileByUsername).toHaveBeenCalledWith('samlee');
     expect(profileAPI.getProfile).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /edit profile/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /delete account/i })).not.toBeInTheDocument();
   });
 
-  it('uses getProfile when URL userId matches logged-in user', async () => {
+  it('uses getProfile when the URL username is the logged-in user, in any case', async () => {
     vi.mocked(profileAPI.getProfile).mockResolvedValue({ success: true, user: fullProfile });
-    renderProfileAt('/profile/user-1');
+    renderProfileAt('/profile/Alex');
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /edit profile/i })).toBeInTheDocument();
     });
     expect(profileAPI.getProfile).toHaveBeenCalled();
-    expect(profileAPI.getUserProfile).not.toHaveBeenCalled();
+    expect(profileAPI.getUserProfileByUsername).not.toHaveBeenCalled();
   });
 
   it('shows age instead of raw date of birth on own profile', async () => {
@@ -153,12 +154,12 @@ describe('Profile', () => {
 
   it('shows age instead of raw date of birth on another user profile', async () => {
     const userWithDob = { ...otherProfile, dateOfBirth: '1990-06-15' };
-    vi.mocked(profileAPI.getUserProfile).mockResolvedValue({
+    vi.mocked(profileAPI.getUserProfileByUsername).mockResolvedValue({
       success: true,
       user: userWithDob,
       isConnected: true,
     });
-    renderProfileAt('/profile/other-9');
+    renderProfileAt('/profile/samlee');
     const expectedAge = calculateAgeFromDateOfBirth(userWithDob.dateOfBirth);
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /sam lee/i })).toBeInTheDocument();
@@ -178,12 +179,12 @@ describe('Profile', () => {
   });
 
   it('shows flags for legacy USA country values', async () => {
-    vi.mocked(profileAPI.getUserProfile).mockResolvedValue({
+    vi.mocked(profileAPI.getUserProfileByUsername).mockResolvedValue({
       success: true,
       user: otherProfile,
       isConnected: true,
     });
-    const { container } = renderProfileAt('/profile/other-9');
+    const { container } = renderProfileAt('/profile/samlee');
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /sam lee/i })).toBeInTheDocument();
     });
