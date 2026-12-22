@@ -10,7 +10,7 @@ import ProfileEditForm from './ProfileEditForm';
 import ProfilePictureModal from '../common/ProfilePictureModal';
 
 const Profile: React.FC = () => {
-	const { userId: routeUserId } = useParams<{ userId: string }>();
+	const { username } = useParams<{ username: string }>();
 	const { user, isLoading: authLoading } = useAuth();
 	const [profile, setProfile] = useState<UserProfile | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
@@ -19,8 +19,8 @@ const Profile: React.FC = () => {
 	const [isReportOpen, setIsReportOpen] = useState(false);
 	const navigate = useNavigate();
 	const showManageActions =
-		routeUserId === undefined ||
-		(user?.id !== undefined && routeUserId === user.id);
+		username === undefined ||
+		(user?.username !== undefined && username.toLowerCase() === user.username);
 
 	const [isProfilePictureOpen, setIsProfilePictureOpen] = useState(false);
 
@@ -30,23 +30,23 @@ const Profile: React.FC = () => {
 
 	useEffect(() => {
 		setIsEditing(false);
-	}, [routeUserId]);
+	}, [username]);
 
 	useEffect(() => {
 		if (authLoading) return;
 		void loadProfile();
-	}, [authLoading, routeUserId, user?.id]);
+	}, [authLoading, username, user?.id]);
 
 	const loadProfile = async () => {
 		try {
 			setIsLoading(true);
 			setError('');
 			const loadOwn =
-				routeUserId === undefined ||
-				(user?.id !== undefined && routeUserId === user.id);
+				username === undefined ||
+				(user?.username !== undefined && username.toLowerCase() === user.username);
 			const response = loadOwn
 				? await profileAPI.getProfile()
-				: await profileAPI.getUserProfile(routeUserId!);
+				: await profileAPI.getUserProfileByUsername(username!);
 			if (response.success) {
 				setProfile(response.user);
 			}

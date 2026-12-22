@@ -13,6 +13,8 @@ import type {
   GetUserProfileResponse,
   MessageResponse,
   RegisterPayload,
+  UpdateProfilePayload,
+  UploadPhotoResponse,
 } from '../types';
 
 export type LocalPhoto = {
@@ -133,19 +135,28 @@ export const profileAPI = {
     return response.data;
   },
 
-  getUserProfile: async (userId: string) => {
-    const response = await api.get<GetUserProfileResponse>(`/profile/${userId}`);
+  getUserProfile: async (username: string) => {
+    const response = await api.get<GetUserProfileResponse>(`/profile/${username}`);
     return response.data;
   },
 
-  /** Uploads a local image (e.g. from expo-image-picker) as the profile photo. */
+  updateProfile: async (data: UpdateProfilePayload) => {
+    const response = await api.put<GetProfileResponse>('/profile/me', data);
+    return response.data;
+  },
+
   uploadPhoto: async (photo: LocalPhoto) => {
     const formData = new FormData();
     // React Native's FormData takes { uri, name, type } for a file; the DOM types don't know that.
     formData.append('photo', { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob);
-    const response = await api.post<MessageResponse>('/profile/photo', formData, {
+    const response = await api.post<UploadPhotoResponse>('/profile/photo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return response.data;
+  },
+
+  deletePhoto: async () => {
+    const response = await api.delete<MessageResponse>('/profile/photo');
     return response.data;
   },
 };

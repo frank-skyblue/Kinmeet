@@ -26,6 +26,7 @@ jest.mock('../../services/api', () => ({
   },
   profileAPI: {
     getProfile: jest.fn(),
+    getUserProfile: jest.fn(),
   },
   connectionsAPI: {
     getConnectionRequests: jest.fn(() => Promise.resolve({ success: true, requests: [] })),
@@ -193,6 +194,7 @@ describe('App navigation', () => {
           {
             _id: 'other-1',
             firstName: 'Pierre',
+            username: 'pie_c',
             homeCountry: 'France',
             currentProvince: 'Ontario',
             currentCountry: 'Canada',
@@ -202,19 +204,35 @@ describe('App navigation', () => {
           },
         ],
       });
+      jest.mocked(profileAPI.getUserProfile).mockResolvedValue({
+        success: true,
+        user: {
+          _id: 'other-1',
+          username: 'pie_c',
+          firstName: 'Pierre',
+          homeCountry: 'France',
+          currentProvince: 'Ontario',
+          currentCountry: 'Canada',
+          languages: ['French'],
+          interests: [],
+          lookingFor: ['Friendship'],
+        },
+      });
     });
 
+    // The Discover card never shows the handle, so "@pie_c" only appears on the profile page.
     const viewPierre = async () => {
       await render(<App />);
       await fireEvent.press(await screen.findByLabelText('More actions for Pierre'));
       await fireEvent.press(screen.getByLabelText('View Profile'));
-      await waitFor(() => expect(screen.getByText('other-1')).toBeTruthy());
+      expect(await screen.findByText('@pie_c')).toBeTruthy();
+      expect(profileAPI.getUserProfile).toHaveBeenCalledWith('pie_c');
     };
 
     test('Back returns to your own profile', async () => {
       await viewPierre();
 
-      await fireEvent.press(screen.getByLabelText('Back'));
+      await fireEvent.press(screen.getByLabelText('Go back'));
 
       expect(await screen.findByText('Lucia Martinez')).toBeTruthy();
     });
@@ -226,7 +244,7 @@ describe('App navigation', () => {
       await fireEvent.press(screen.getByText('Profile'));
 
       expect(await screen.findByText('Lucia Martinez')).toBeTruthy();
-      expect(screen.queryByText('other-1')).toBeNull();
+      expect(screen.queryByText('@pie_c')).toBeNull();
     });
   });
 
@@ -238,6 +256,7 @@ describe('App navigation', () => {
       createdAt: '2026-11-01T00:00:00.000Z',
       sender: {
         _id: `sender-${id}`,
+        username: `user-${id}`,
         firstName: 'Pierre',
         homeCountry: 'France',
         currentProvince: 'Ontario',

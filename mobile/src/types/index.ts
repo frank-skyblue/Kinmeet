@@ -39,6 +39,31 @@ export interface GetProfileResponse {
   user: UserProfile;
 }
 
+/** PUT /profile/me. Omitted fields are left unchanged. */
+export interface UpdateProfilePayload {
+  firstName?: string;
+  lastName?: string;
+  about?: string;
+  industry?: string;
+  educationLevel?: string;
+  homeCountry?: string;
+  currentProvince?: string;
+  currentCountry?: string;
+  currentCity?: string;
+  languages?: string[];
+  interests?: string[];
+  lookingFor?: string[];
+  gender?: string;
+  dateOfBirth?: string;
+}
+
+export interface UploadPhotoResponse {
+  success: boolean;
+  message?: string;
+  /** The new photo's URL. */
+  photo?: string;
+}
+
 export interface RegisterPayload {
   email: string;
   username?: string;
@@ -82,6 +107,7 @@ export interface MessageResponse {
 export interface Match {
   _id: string;
   firstName: string;
+  username: string;
   about?: string;
   jobTitle?: string;
   company?: string;
@@ -116,6 +142,7 @@ export interface Connection {
   _id: string;
   firstName: string;
   lastName: string;
+  username: string;
   homeCountry: string;
   currentProvince: string;
   currentCountry: string;
@@ -135,6 +162,7 @@ export interface GetConnectionsResponse {
 export interface ConnectionRequestSender {
   _id: string;
   firstName: string;
+  username: string;
   dateOfBirth?: string;
   homeCountry: string;
   currentProvince: string;
@@ -208,6 +236,7 @@ export interface ChatConversationUser {
   _id: string;
   firstName: string;
   lastName: string;
+  username: string;
   photo?: string;
   currentProvince?: string;
   currentCountry?: string;

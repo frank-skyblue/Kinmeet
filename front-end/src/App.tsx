@@ -62,7 +62,7 @@ const App = () => {
                 element={<Navigate to="/connections?tab=requests" replace />}
               />
               <Route path="/profile" element={<Profile />} />
-              <Route path="/profile/:userId" element={<Profile />} />
+              <Route path="/profile/:username" element={<Profile />} />
               <Route path="/settings" element={<SettingsPrivacy />} />
               <Route path="/settings/account" element={<AccountSettings />} />
 							<Route path="/settings/appearance" element={<AppearanceSettings />} />

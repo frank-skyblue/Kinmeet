@@ -75,6 +75,13 @@ export const MainTabs = () => {
       <Tab.Screen
         name="Profile"
         component={ProfileStack}
+        options={({ route }) => ({
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={size} color={color} />
+          ),
+          tabBarStyle:
+            getFocusedRouteNameFromRoute(route) === 'EditProfile' ? { display: 'none' } : undefined,
+        })}
         listeners={({ navigation }) => ({
           // The tab is "my profile": always open on it, even after viewing someone else's there.
           tabPress: (event) => {

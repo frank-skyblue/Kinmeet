@@ -20,12 +20,13 @@ export type SettingsStackParamList = {
 
 export type ChatStackParamList = {
   ChatHome: undefined;
-  ChatThread: { userId: string };
+  ChatThread: { userId: string; username: string };
 };
 
 export type ProfileStackParamList = {
   ProfileHome: undefined;
-  ProfileView: { userId: string };
+  ProfileView: { username: string };
+  EditProfile: undefined;
   Settings: NavigatorScreenParams<SettingsStackParamList>;
 };
 
