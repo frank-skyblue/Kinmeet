@@ -146,7 +146,7 @@ describe('DiscoverScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Profile', {
         screen: 'ProfileView',
-        params: { userId: 'u1' },
+        params: { username: 'mar_c' },
         initial: false,
       });
     });

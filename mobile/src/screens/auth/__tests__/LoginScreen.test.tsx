@@ -12,6 +12,7 @@ const renderLogin = async () => {
     login: jest.fn(),
     register: jest.fn(),
     logout: jest.fn(),
+    updateUser: jest.fn(),
   };
   const props = {
     navigation: { navigate: mockNavigate },

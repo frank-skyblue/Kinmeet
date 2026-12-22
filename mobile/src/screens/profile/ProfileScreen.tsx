@@ -3,6 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '../../components/common/Button';
 import { NavButton } from '../../components/common/NavButton';
 import { ProfileDetails } from '../../components/profile/ProfileDetails';
 import { useAuth } from '../../contexts/useAuth';
@@ -88,7 +89,16 @@ export const ProfileScreen = ({ navigation }: ProfileScreenProps) => {
         </Text>
       ) : null}
 
-      {!isLoading && profile ? <ProfileDetails profile={profile} /> : null}
+      {!isLoading && profile ? (
+        <>
+          <ProfileDetails profile={profile} />
+          <Button
+            label="Edit profile"
+            onPress={() => navigation.navigate('EditProfile')}
+            className="mt-4"
+          />
+        </>
+      ) : null}
 
       <NavButton label="Settings" onPress={handleOpenSettings} />
       <Pressable

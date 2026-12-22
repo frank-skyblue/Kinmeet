@@ -112,6 +112,7 @@ const Providers = ({ children }: { children: ReactNode }) => (
       login: jest.fn(),
       register: jest.fn(),
       logout: jest.fn(),
+      updateUser: jest.fn(),
     }}
   >
     <SocketContext.Provider value={{ socket: socket as unknown as Socket, isConnected }}>

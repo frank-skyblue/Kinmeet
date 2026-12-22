@@ -75,6 +75,10 @@ export const MainTabs = () => {
       <Tab.Screen
         name="Profile"
         component={ProfileStack}
+        options={({ route }) => ({
+          tabBarStyle:
+            getFocusedRouteNameFromRoute(route) === 'EditProfile' ? { display: 'none' } : undefined,
+        })}
         listeners={({ navigation }) => ({
           // The tab is "my profile": always open on it, even after viewing someone else's there.
           tabPress: (event) => {

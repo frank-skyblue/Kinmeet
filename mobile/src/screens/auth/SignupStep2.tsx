@@ -1,24 +1,18 @@
-import { useMemo } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { BirthdayField } from '../../components/common/BirthdayField';
 import { Button } from '../../components/common/Button';
-import { CityField } from '../../components/common/CityField';
 import { CountryFlag } from '../../components/common/CountryFlag';
 import { FormField } from '../../components/common/FormField';
 import { SelectField } from '../../components/common/SelectField';
 import {
-  COUNTRY_OPTIONS,
-  HOME_COUNTRY_OPTIONS,
-  NO_PROVINCE,
-  SIGNUP_GENDER_OPTIONS,
-  getCountryCode,
-  getProvinceOptions,
-} from '../../constants/profileOptions';
-import { ABOUT_MAX_LENGTH, ALLOWED_IMAGE_TYPES, MAX_PHOTO_SIZE } from '../../constants/validation';
+  CurrentLocationFields,
+  getCityProvinceMismatch,
+  type CurrentLocation,
+} from '../../components/profile/CurrentLocationFields';
+import { HOME_COUNTRY_OPTIONS, SIGNUP_GENDER_OPTIONS } from '../../constants/profileOptions';
+import { ABOUT_MAX_LENGTH } from '../../constants/validation';
 import { dobIsoBoundsUtc } from '../../utils/age';
-import { getCityProvinces, type ResolvedCityLocation } from '../../utils/citySearch';
-import { getErrorMessage } from '../../utils/error';
+import { pickProfilePhoto } from '../../utils/profilePhoto';
 import type { SignupStepProps } from './signupForm';
 
 type SignupStep2Props = SignupStepProps & {
@@ -29,96 +23,22 @@ type SignupStep2Props = SignupStepProps & {
 export const SignupStep2 = ({ form, onChange, setError, onNext, onBack }: SignupStep2Props) => {
   const { minIsoUtc, todayIsoUtc } = dobIsoBoundsUtc();
 
-  const countryProvinceOptions = getProvinceOptions(form.currentCountryCode);
-  // Countries without subdivisions in the data (e.g. Aruba) get a single "no subdivision" option.
-  const countryHasProvinces = countryProvinceOptions.some((option) => option.value !== NO_PROVINCE);
-
-  // A known city limits the province to the one(s) it's actually in: Toronto → Ontario only.
-  const cityProvinces = useMemo(
-    () => (countryHasProvinces ? getCityProvinces(form.currentCity, form.currentCountryCode) : []),
-    [countryHasProvinces, form.currentCity, form.currentCountryCode],
-  );
-  const provinceOptions =
-    cityProvinces.length > 0
-      ? countryProvinceOptions.filter((option) => cityProvinces.includes(option.value))
-      : countryProvinceOptions;
-  const isProvinceSetByCity = cityProvinces.length === 1;
-
-  // ---- Photo ----
+  const location: CurrentLocation = {
+    currentCountry: form.currentCountry,
+    currentCountryCode: form.currentCountryCode,
+    currentCity: form.currentCity,
+    currentProvince: form.currentProvince,
+  };
 
   const handlePickPhoto = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-      if (result.canceled) return;
-
-      const asset = result.assets[0];
-      const type = asset.mimeType ?? 'image/jpeg';
-      if (asset.fileSize !== undefined && asset.fileSize > MAX_PHOTO_SIZE) {
-        setError('Image must be under 5 MB');
-        return;
-      }
-      if (!ALLOWED_IMAGE_TYPES.includes(type)) {
-        setError('Only JPEG, PNG, WebP, and GIF images are allowed');
-        return;
-      }
-      setError('');
-      onChange({
-        photo: {
-          uri: asset.uri,
-          type,
-          name: asset.fileName ?? `profile.${type.split('/')[1] ?? 'jpg'}`,
-        },
-      });
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Unable to open your photos. Please try again.'));
-    }
-  };
-
-  // ---- Location ----
-
-  const handleCountryChange = (countryName: string) => {
-    if (countryName === form.currentCountry) return;
-    const countryCode = getCountryCode(countryName);
-    const hasProvinces = getProvinceOptions(countryCode).some((option) => option.value !== NO_PROVINCE);
-    // City and province belonged to the previous country.
-    onChange({
-      currentCountry: countryName,
-      currentCountryCode: countryCode,
-      currentCity: '',
-      currentProvince: hasProvinces ? '' : NO_PROVINCE,
-    });
-  };
-
-  /** Keeps the province consistent with a typed city: fills it in, or clears one the city isn't in. */
-  const handleCityChange = (currentCity: string) => {
-    if (!countryHasProvinces) {
-      onChange({ currentCity });
+    const result = await pickProfilePhoto();
+    if (!result) return;
+    if ('error' in result) {
+      setError(result.error);
       return;
     }
-    const provinces = getCityProvinces(currentCity, form.currentCountryCode);
-    if (provinces.length === 1) {
-      onChange({ currentCity, currentProvince: provinces[0] });
-    } else if (provinces.length > 1 && !provinces.includes(form.currentProvince)) {
-      onChange({ currentCity, currentProvince: '' });
-    } else {
-      onChange({ currentCity });
-    }
-  };
-
-  const handlePickCity = (resolved: ResolvedCityLocation) => {
-    // Only fill the province if it's one the picker knows, so the field never shows a value it can't list.
-    const isKnownProvince = countryProvinceOptions.some(
-      (option) => option.value === resolved.provinceName,
-    );
-    onChange({
-      currentCity: resolved.cityName,
-      ...(isKnownProvince ? { currentProvince: resolved.provinceName } : {}),
-    });
+    setError('');
+    onChange({ photo: result.photo });
   };
 
   // ---- Validation ----
@@ -135,13 +55,10 @@ export const SignupStep2 = ({ form, onChange, setError, onNext, onBack }: Signup
     if (!form.currentCity.trim()) missing.push('city');
     if (!form.currentProvince) missing.push('province/state');
 
-    // Backstop for the UI rule above: a known city must be in the chosen province.
-    if (
-      form.currentProvince &&
-      cityProvinces.length > 0 &&
-      !cityProvinces.includes(form.currentProvince)
-    ) {
-      setError(`${form.currentCity.trim()} is not in ${form.currentProvince}. Choose ${cityProvinces.join(' or ')}.`);
+    // Backstop for the location fields' rule: a known city must be in the chosen province.
+    const mismatch = getCityProvinceMismatch(location);
+    if (mismatch) {
+      setError(mismatch);
       return false;
     }
 
@@ -256,46 +173,7 @@ export const SignupStep2 = ({ form, onChange, setError, onNext, onBack }: Signup
       <View className="mb-4 border-t border-kin-stone-300 pt-6">
         <Text className="mb-4 text-base font-semibold text-kin-navy">Where you live now</Text>
 
-        <SelectField
-          label="Country"
-          required
-          options={COUNTRY_OPTIONS}
-          value={form.currentCountry}
-          onChange={handleCountryChange}
-          placeholder="e.g., Canada"
-          leading={<CountryFlag country={form.currentCountry} />}
-          renderOptionLeading={(option) => <CountryFlag country={option.value} />}
-        />
-
-        <CityField
-          label="City or town"
-          required
-          countryCode={form.currentCountryCode}
-          value={form.currentCity}
-          onChangeText={handleCityChange}
-          onPickCity={handlePickCity}
-          helperText="Type a few letters and choose a match to fill in your province"
-        />
-
-        {/* Hidden for countries without provinces; their province is saved as "N/A". */}
-        {!form.currentCountryCode || countryHasProvinces ? (
-          <SelectField
-            label="Province/State"
-            required
-            options={provinceOptions}
-            value={form.currentProvince}
-            onChange={(currentProvince) => onChange({ currentProvince })}
-            placeholder={form.currentCountryCode ? 'e.g., Ontario' : 'Choose a country first'}
-            disabled={!form.currentCountryCode || isProvinceSetByCity}
-            helperText={
-              isProvinceSetByCity
-                ? `Set from your city. ${form.currentCity.trim()} is only in ${cityProvinces[0]}.`
-                : cityProvinces.length > 1
-                  ? `${form.currentCity.trim()} is in more than one province/state. Choose yours.`
-                  : undefined
-            }
-          />
-        ) : null}
+        <CurrentLocationFields value={location} onChange={onChange} cityRequired />
       </View>
 
       <BirthdayField

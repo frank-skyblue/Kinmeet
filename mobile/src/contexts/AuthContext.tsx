@@ -88,8 +88,19 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
   };
 
+  const updateUser = async (changes: Partial<User>) => {
+    if (!user) return;
+    const nextUser = { ...user, ...changes };
+    setUser(nextUser);
+    try {
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(nextUser));
+    } catch (error: unknown) {
+      console.error('Failed to store the updated user:', getErrorMessage(error));
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

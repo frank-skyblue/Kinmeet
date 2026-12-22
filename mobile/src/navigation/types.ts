@@ -26,6 +26,7 @@ export type ChatStackParamList = {
 export type ProfileStackParamList = {
   ProfileHome: undefined;
   ProfileView: { username: string };
+  EditProfile: undefined;
   Settings: NavigatorScreenParams<SettingsStackParamList>;
 };
 
