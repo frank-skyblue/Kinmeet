@@ -39,8 +39,8 @@ export const ConnectionsScreen = ({ navigation }: ConnectionsScreenProps) => {
   const openProfile = (username: string) =>
     navigation.navigate('Profile', { screen: 'ProfileView', params: { username }, initial: false });
 
-  const openChat = (userId: string) =>
-    navigation.navigate('Chat', { screen: 'ChatThread', params: { userId }, initial: false });
+  const openChat = (userId: string, username: string) =>
+    navigation.navigate('Chat', { screen: 'ChatThread', params: { userId, username }, initial: false });
 
   const tabs: { key: Section; label: string; badge?: number }[] = [
     { key: 'kins', label: 'My kins' },

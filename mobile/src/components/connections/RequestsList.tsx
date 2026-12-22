@@ -42,7 +42,7 @@ const Chips = ({ label, items, outlined }: { label: string; items: string[]; out
 type RequestsListProps = {
   /** Changes whenever the Kins screen comes back into view, to reload the list. */
   refreshKey: number;
-  onOpenProfile: (userId: string) => void;
+  onOpenProfile: (username: string) => void;
 };
 
 /** Pending kin requests with Accept / Ignore (port of the web Requests). */
@@ -195,7 +195,7 @@ export const RequestsList = ({ refreshKey, onOpenProfile }: RequestsListProps) =
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`View ${sender.firstName}'s profile`}
-              onPress={() => onOpenProfile(sender._id)}
+              onPress={() => onOpenProfile(sender.username)}
               className={`gap-3 rounded-2xl bg-white p-3 active:opacity-90 ${isBusy ? 'opacity-50' : ''}`}
             >
               <View className="flex-row items-center gap-3 border-b border-kin-stone-300/60 pb-3">
@@ -209,7 +209,7 @@ export const RequestsList = ({ refreshKey, onOpenProfile }: RequestsListProps) =
                 <ActionMenu
                   label={`More actions for ${sender.firstName}`}
                   items={[
-                    { label: 'View Profile', onSelect: () => onOpenProfile(sender._id) },
+                    { label: 'View Profile', onSelect: () => onOpenProfile(sender.username) },
                     {
                       label: 'Report',
                       onSelect: () =>

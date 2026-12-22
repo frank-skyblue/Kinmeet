@@ -42,6 +42,7 @@ const request = (id: string, firstName: string, dateOfBirth?: string): Connectio
   createdAt: '2026-11-01T00:00:00.000Z',
   sender: {
     _id: `sender-${id}`,
+    username: firstName.toLowerCase(),
     firstName,
     dateOfBirth,
     homeCountry: 'France',
@@ -128,7 +129,7 @@ describe('ConnectionsScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Chat', {
         screen: 'ChatThread',
-        params: { userId: 'k1' },
+        params: { userId: 'k1', username: 'mar_c' },
         initial: false,
       });
     });
@@ -141,7 +142,7 @@ describe('ConnectionsScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Profile', {
         screen: 'ProfileView',
-        params: { userId: 'k1' },
+        params: { username: 'mar_c' },
         initial: false,
       });
     });
@@ -334,7 +335,7 @@ describe('ConnectionsScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Profile', {
         screen: 'ProfileView',
-        params: { userId: 'sender-r2' },
+        params: { username: 'luc' },
         initial: false,
       });
     });

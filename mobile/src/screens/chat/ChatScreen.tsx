@@ -92,7 +92,7 @@ export const ChatScreen = ({ navigation }: ChatScreenProps) => {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Open chat with ${fullName}${unread ? ', unread messages' : ''}`}
-                onPress={() => navigation.navigate('ChatThread', { userId: peer._id })}
+                onPress={() => navigation.navigate('ChatThread', { userId: peer._id, username: peer.username })}
                 className="flex-row items-center gap-3 px-4 py-3 active:bg-kin-beige"
               >
                 <Avatar firstName={peer.firstName} photo={peer.photo} size={48} />

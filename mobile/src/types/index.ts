@@ -137,6 +137,7 @@ export interface GetConnectionsResponse {
 export interface ConnectionRequestSender {
   _id: string;
   firstName: string;
+  username: string;
   dateOfBirth?: string;
   homeCountry: string;
   currentProvince: string;
@@ -210,6 +211,7 @@ export interface ChatConversationUser {
   _id: string;
   firstName: string;
   lastName: string;
+  username: string;
   photo?: string;
   currentProvince?: string;
   currentCountry?: string;

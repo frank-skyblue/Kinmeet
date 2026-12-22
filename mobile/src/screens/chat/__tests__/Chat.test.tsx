@@ -34,6 +34,7 @@ const me: User = {
 };
 
 const PEER_ID = 'peer-1';
+const PEER_USERNAME = 'marie_c';
 const peerUser = { _id: PEER_ID, firstName: 'Marie', lastName: 'Curie' };
 const meUser = { _id: me.id, firstName: me.firstName, lastName: me.lastName };
 
@@ -51,7 +52,7 @@ const message = (id: string, from: 'me' | 'peer', content: string, extra: Partia
 });
 
 const conversation = (overrides: Partial<ChatConversationSummary> = {}): ChatConversationSummary => ({
-  user: { ...peerUser, photo: undefined, currentProvince: 'Ontario', currentCountry: 'Canada' },
+  user: { ...peerUser, username: PEER_USERNAME, photo: undefined, currentProvince: 'Ontario', currentCountry: 'Canada' },
   lastMessage: message('m-last', 'peer', 'See you Saturday!'),
   unreadCount: 0,
   ...overrides,
@@ -149,7 +150,7 @@ const renderInbox = async () => {
 const renderThread = async () => {
   const props = {
     navigation: navigation(),
-    route: { key: 'ChatThread', name: 'ChatThread', params: { userId: PEER_ID } },
+    route: { key: 'ChatThread', name: 'ChatThread', params: { userId: PEER_ID, username: PEER_USERNAME } },
   } as unknown as React.ComponentProps<typeof ChatThreadScreen>;
   await render(
     <Providers>
@@ -211,11 +212,11 @@ describe('Chat inbox', () => {
       conversations: [
         conversation({ unreadCount: 3 }),
         conversation({
-          user: { _id: 'peer-2', firstName: 'Pierre', lastName: 'Dupont' },
+          user: { _id: 'peer-2', username: 'pierre_d', firstName: 'Pierre', lastName: 'Dupont' },
           lastMessage: message('m-photo', 'peer', '', { type: 'image', content: undefined }),
         }),
         conversation({
-          user: { _id: 'peer-3', firstName: 'Ana', lastName: 'Silva' },
+          user: { _id: 'peer-3', username: 'ana_s', firstName: 'Ana', lastName: 'Silva' },
           lastMessage: message('m-voice', 'peer', '', {
             type: 'voice',
             content: undefined,
@@ -240,7 +241,7 @@ describe('Chat inbox', () => {
 
     await fireEvent.press(await screen.findByLabelText('Open chat with Marie Curie'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('ChatThread', { userId: PEER_ID });
+    expect(mockNavigate).toHaveBeenCalledWith('ChatThread', { userId: PEER_ID, username: PEER_USERNAME });
   });
 
   test('shows an empty state without conversations', async () => {
@@ -300,6 +301,7 @@ describe('Chat thread', () => {
     expect(screen.getByText('Today')).toBeTruthy();
     expect(chatAPI.getConversation).toHaveBeenCalledWith(PEER_ID, null);
     expect(await screen.findByText('Quebec, Canada')).toBeTruthy();
+    expect(profileAPI.getUserProfile).toHaveBeenCalledWith(PEER_USERNAME);
   });
 
   test('opens the peer profile from the header', async () => {
@@ -309,7 +311,7 @@ describe('Chat thread', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('Profile', {
       screen: 'ProfileView',
-      params: { userId: PEER_ID },
+      params: { username: PEER_USERNAME },
       initial: false,
     });
   });
@@ -470,7 +472,7 @@ describe('Chat thread', () => {
     jest.mocked(chatAPI.getConversations).mockResolvedValue({
       success: true,
       conversations: [
-        conversation({ user: { _id: PEER_ID, firstName: 'Unavailable', lastName: '', unavailable: true } }),
+        conversation({ user: { _id: PEER_ID, username: PEER_USERNAME, firstName: 'Unavailable', lastName: '', unavailable: true } }),
       ],
       unreadConversationCount: 0,
     });
@@ -497,7 +499,7 @@ describe('Chat thread', () => {
         <ChatThreadScreen
           {...({
             navigation: navigation(),
-            route: { key: 'ChatThread', name: 'ChatThread', params: { userId: PEER_ID } },
+            route: { key: 'ChatThread', name: 'ChatThread', params: { userId: PEER_ID, username: PEER_USERNAME } },
           } as unknown as React.ComponentProps<typeof ChatThreadScreen>)}
         />
       </Providers>,

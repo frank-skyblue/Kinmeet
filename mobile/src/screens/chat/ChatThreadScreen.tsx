@@ -100,7 +100,7 @@ export const ChatThreadScreen = ({ navigation, route }: ChatThreadScreenProps) =
 
 type ChatThreadProps = {
   userId: string;
-  username: string
+  username: string;
   navigation: ChatThreadScreenProps['navigation'];
 };
 
@@ -185,7 +185,7 @@ const ChatThread = ({ userId, username, navigation }: ChatThreadProps) => {
 
   useEffect(() => {
     profileAPI
-      .getUserProfile(userId)
+      .getUserProfile(username)
       .then((response) => {
         if (response.success) setProfile(response.user);
       })

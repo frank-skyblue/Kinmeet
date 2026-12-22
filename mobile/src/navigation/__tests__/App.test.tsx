@@ -256,6 +256,7 @@ describe('App navigation', () => {
       createdAt: '2026-11-01T00:00:00.000Z',
       sender: {
         _id: `sender-${id}`,
+        username: `user-${id}`,
         firstName: 'Pierre',
         homeCountry: 'France',
         currentProvince: 'Ontario',
