@@ -201,10 +201,16 @@ export const RequestsList = ({ refreshKey, onOpenProfile }: RequestsListProps) =
               <View className="flex-row items-center gap-3 border-b border-kin-stone-300/60 pb-3">
                 <Avatar firstName={sender.firstName} photo={sender.photo} size={48} />
                 <View className="min-w-0 flex-1">
-                  <Text className="text-base font-bold text-kin-navy">{displayName} <CountryFlag country={sender.homeCountry}/></Text>
-                  <Text className="text-sm font-semibold text-kin-navy/85">
-                    📍 {sender.currentProvince}, {sender.currentCountry} <CountryFlag country={sender.currentCountry}/>
-                  </Text>
+                  <View className="flex-row items-center gap-1">
+                    <Text className="text-base font-bold text-kin-navy">{displayName}</Text>
+                    <CountryFlag country={sender.homeCountry}/>
+                  </View>
+                  <View className="flex-row items-center gap-1">
+                    <Text className="shrink text-sm font-semibold text-kin-navy/85">
+                      📍 {sender.currentProvince}, {sender.currentCountry}
+                    </Text>
+                    <CountryFlag country={sender.currentCountry} />
+                  </View>
                 </View>
                 <ActionMenu
                   label={`More actions for ${sender.firstName}`}
