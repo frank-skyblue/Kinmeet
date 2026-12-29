@@ -1,23 +1,25 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { NavButton } from '../../components/common/NavButton';
-import { ScreenShell } from '../../components/common/ScreenShell';
+import { SettingsLayout } from '../../components/settings/SettingsLayout';
+import { SettingsLinkList } from '../../components/settings/SettingsLinkList';
 import type { SettingsStackParamList } from '../../navigation/types';
 
 type PrivacyScreenProps = NativeStackScreenProps<SettingsStackParamList, 'Privacy'>;
 
-export const PrivacyScreen = ({ navigation }: PrivacyScreenProps) => {
-  const handleOpenBlockedAccounts = () => {
-    navigation.navigate('BlockedAccounts');
-  };
-
-  const handleBack = () => {
-    navigation.goBack();
-  };
-
-  return (
-    <ScreenShell title="Privacy">
-      <NavButton label="Blocked accounts" onPress={handleOpenBlockedAccounts} />
-      <NavButton label="Back to settings" onPress={handleBack} />
-    </ScreenShell>
-  );
-};
+export const PrivacyScreen = ({ navigation }: PrivacyScreenProps) => (
+  <SettingsLayout
+    title="Privacy"
+    description="Control your privacy setting on KinMeet."
+    backLabel="Settings & Privacy"
+    onBack={() => navigation.goBack()}
+  >
+    <SettingsLinkList
+      links={[
+        {
+          title: 'Blocked Accounts',
+          description: 'View and unblock the people you’ve blocked',
+          onPress: () => navigation.navigate('BlockedAccounts'),
+        },
+      ]}
+    />
+  </SettingsLayout>
+);

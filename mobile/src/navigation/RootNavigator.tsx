@@ -3,11 +3,12 @@ import { ChatInboxProvider } from '../contexts/ChatInboxProvider';
 import { ConnectionRequestsProvider } from '../contexts/ConnectionRequestsProvider';
 import { SocketProvider } from '../contexts/SocketProvider';
 import { useAuth } from '../contexts/useAuth';
+import { ReactivateAccountScreen } from '../screens/auth/ReactivateAccountScreen';
 import { AuthStack } from './AuthStack';
 import { MainTabs } from './MainTabs';
 
 export const RootNavigator = () => {
-  const { isLoading, token } = useAuth();
+  const { isLoading, token, user, deactivatedEmail } = useAuth();
 
   if (isLoading) {
     return (
@@ -15,6 +16,10 @@ export const RootNavigator = () => {
         <ActivityIndicator accessibilityLabel="Loading session" />
       </View>
     );
+  }
+
+  if ((token && user?.accountStatus === 'deactivated') || (!token && deactivatedEmail)) {
+    return <ReactivateAccountScreen />;
   }
 
   if (!token) {

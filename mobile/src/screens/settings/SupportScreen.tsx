@@ -1,28 +1,30 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { NavButton } from '../../components/common/NavButton';
-import { ScreenShell } from '../../components/common/ScreenShell';
+import { SettingsLayout } from '../../components/settings/SettingsLayout';
+import { SettingsLinkList } from '../../components/settings/SettingsLinkList';
 import type { SettingsStackParamList } from '../../navigation/types';
 
 type SupportScreenProps = NativeStackScreenProps<SettingsStackParamList, 'Support'>;
 
-export const SupportScreen = ({ navigation }: SupportScreenProps) => {
-  const handleOpenContact = () => {
-    navigation.navigate('ContactSupport');
-  };
-
-  const handleOpenFeedback = () => {
-    navigation.navigate('Feedback');
-  };
-
-  const handleBack = () => {
-    navigation.goBack();
-  };
-
-  return (
-    <ScreenShell title="Support">
-      <NavButton label="Contact support" onPress={handleOpenContact} />
-      <NavButton label="Give feedback" onPress={handleOpenFeedback} />
-      <NavButton label="Back to settings" onPress={handleBack} />
-    </ScreenShell>
-  );
-};
+export const SupportScreen = ({ navigation }: SupportScreenProps) => (
+  <SettingsLayout
+    title="Support"
+    description="Get help and share feedback with KinMeet."
+    backLabel="Settings & Privacy"
+    onBack={() => navigation.goBack()}
+  >
+    <SettingsLinkList
+      links={[
+        {
+          title: 'Contact Support',
+          description: 'Get help with your account or a technical issue',
+          onPress: () => navigation.navigate('ContactSupport'),
+        },
+        {
+          title: 'Give Feedback',
+          description: 'Share feedback about your KinMeet experience',
+          onPress: () => navigation.navigate('Feedback'),
+        },
+      ]}
+    />
+  </SettingsLayout>
+);

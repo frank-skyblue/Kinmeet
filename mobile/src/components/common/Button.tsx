@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, Text } from 'react-native';
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'danger';
   isLoading?: boolean;
   loadingLabel?: string;
   disabled?: boolean;
@@ -13,6 +13,7 @@ type ButtonProps = {
 const VARIANT_CLASSES = {
   primary: { box: 'bg-kin-coral', text: 'text-white', spinner: '#FFFFFF' },
   secondary: { box: 'border border-kin-stone-300 bg-white', text: 'text-kin-navy', spinner: '#113B50' },
+  danger: { box: 'bg-kin-coral-700', text: 'text-white', spinner: '#FFFFFF' },
 } as const;
 
 /** Full-width action button. Put two in a `flex-row gap-3` row with `className="flex-1"` for Back/Next. */

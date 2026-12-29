@@ -6,7 +6,11 @@ export interface User {
   lastName: string;
   photo?: string;
   profileComplete: boolean;
+  /** Missing on sessions stored before deactivation existed; treat that as active. */
+  accountStatus?: AccountStatus;
 }
+
+export type AccountStatus = 'active' | 'deactivated';
 
 export interface UserProfile {
   _id: string;
@@ -295,3 +299,45 @@ export interface ChatUserTypingPayload {
 export type ChatSendMessageAck =
   | { success: true; message: ChatMessage }
   | { success: false; message: string };
+
+// ---- Settings ----
+
+export interface ChangeEmailResponse extends MessageResponse {
+  email?: string;
+}
+
+export interface ChangeUsernameResponse extends MessageResponse {
+  username?: string;
+}
+
+export interface ReactivateAccountResponse extends MessageResponse {
+  accountStatus: AccountStatus;
+}
+
+export interface BlockedAccountUser {
+  _id: string;
+  firstName: string;
+  currentProvince?: string;
+  currentCountry?: string;
+}
+
+export interface BlockedAccount {
+  _id: string;
+  /** Null when the blocked account has since been deleted. */
+  blocked: BlockedAccountUser | null;
+  createdAt?: string;
+}
+
+export interface GetBlockedUsersResponse {
+  success: boolean;
+  blockedUsers: BlockedAccount[];
+}
+
+/** A screenshot picked on the device, sent as a multipart file. */
+export interface LocalImage {
+  uri: string;
+  name: string;
+  type: string;
+  /** Bytes, when the picker reports it. */
+  size?: number;
+}

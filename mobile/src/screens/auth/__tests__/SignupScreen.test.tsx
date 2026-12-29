@@ -35,6 +35,11 @@ const renderSignup = async () => {
     register: mockRegister,
     logout: jest.fn(),
     updateUser: jest.fn(),
+    reactivateAccount: jest.fn(),
+    deactivatedEmail: null,
+    dismissDeactivated: jest.fn(),
+    endSessionAfterDeactivation: jest.fn(),
+    authNotice: null,
   };
   const props = {
     navigation: { navigate: mockNavigate },
