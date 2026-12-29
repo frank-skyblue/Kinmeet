@@ -10,6 +10,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
 }));
 
 jest.mock('../../../services/api', () => ({
@@ -33,6 +34,12 @@ const renderSignup = async () => {
     login: jest.fn(),
     register: mockRegister,
     logout: jest.fn(),
+    updateUser: jest.fn(),
+    reactivateAccount: jest.fn(),
+    deactivatedEmail: null,
+    dismissDeactivated: jest.fn(),
+    endSessionAfterDeactivation: jest.fn(),
+    authNotice: null,
   };
   const props = {
     navigation: { navigate: mockNavigate },

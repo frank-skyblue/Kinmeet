@@ -2,9 +2,9 @@ import express, { Request, Response, NextFunction } from 'express';
 import { authenticateJWT, authenticateJWTAllowDeactivated } from '../middleware/authMiddleware';
 import { validate } from '../middleware/validate';
 import { rateLimitPerUser } from '../middleware/rateLimit';
-import { updateProfileSchema, userIdParams } from '../middleware/schemas';
+import { updateProfileSchema, usernameParams } from '../middleware/schemas';
 import { handleImageUploadError, imageUpload } from '../middleware/upload';
-import { getProfile, getUserProfile, updateProfile, deleteProfile, uploadPhoto, deletePhoto } from '../controllers/profileController';
+import { getProfile, getUserProfileByUsername, updateProfile, deleteProfile, uploadPhoto, deletePhoto } from '../controllers/profileController';
 
 const router = express.Router();
 
@@ -14,7 +14,7 @@ router.delete('/me', authenticateJWTAllowDeactivated, deleteProfile);
 router.use(authenticateJWT);
 
 router.get('/me', getProfile);
-router.get('/:userId', validate(userIdParams, 'params'), getUserProfile);
+router.get('/:username', validate(usernameParams, 'params'), getUserProfileByUsername);
 // Changing country joins a new Discover group and alerts its members, so repeated changes are capped.
 router.put(
     '/me',

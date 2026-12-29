@@ -42,7 +42,7 @@ const Chips = ({ label, items, outlined }: { label: string; items: string[]; out
 type RequestsListProps = {
   /** Changes whenever the Kins screen comes back into view, to reload the list. */
   refreshKey: number;
-  onOpenProfile: (userId: string) => void;
+  onOpenProfile: (username: string) => void;
 };
 
 /** Pending kin requests with Accept / Ignore (port of the web Requests). */
@@ -195,21 +195,27 @@ export const RequestsList = ({ refreshKey, onOpenProfile }: RequestsListProps) =
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`View ${sender.firstName}'s profile`}
-              onPress={() => onOpenProfile(sender._id)}
+              onPress={() => onOpenProfile(sender.username)}
               className={`gap-3 rounded-2xl bg-white p-3 active:opacity-90 ${isBusy ? 'opacity-50' : ''}`}
             >
               <View className="flex-row items-center gap-3 border-b border-kin-stone-300/60 pb-3">
                 <Avatar firstName={sender.firstName} photo={sender.photo} size={48} />
                 <View className="min-w-0 flex-1">
-                  <Text className="text-base font-bold text-kin-navy">{displayName} <CountryFlag country={sender.homeCountry}/></Text>
-                  <Text className="text-sm font-semibold text-kin-navy/85">
-                    📍 {sender.currentProvince}, {sender.currentCountry} <CountryFlag country={sender.currentCountry}/>
-                  </Text>
+                  <View className="flex-row items-center gap-1">
+                    <Text className="text-base font-bold text-kin-navy">{displayName}</Text>
+                    <CountryFlag country={sender.homeCountry}/>
+                  </View>
+                  <View className="flex-row items-center gap-1">
+                    <Text className="shrink text-sm font-semibold text-kin-navy/85">
+                      📍 {sender.currentProvince}, {sender.currentCountry}
+                    </Text>
+                    <CountryFlag country={sender.currentCountry} />
+                  </View>
                 </View>
                 <ActionMenu
                   label={`More actions for ${sender.firstName}`}
                   items={[
-                    { label: 'View Profile', onSelect: () => onOpenProfile(sender._id) },
+                    { label: 'View Profile', onSelect: () => onOpenProfile(sender.username) },
                     {
                       label: 'Report',
                       onSelect: () =>

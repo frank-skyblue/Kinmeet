@@ -163,8 +163,8 @@ export const profileAPI = {
     return response.data;
   },
 
-  getUserProfile: async (userId: string) => {
-    const response = await api.get(`/profile/${userId}`);
+  getUserProfileByUsername: async (username: string) => {
+    const response = await api.get(`/profile/${encodeURIComponent(username)}`);
     return response.data;
   },
 

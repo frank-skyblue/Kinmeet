@@ -6,7 +6,11 @@ export interface User {
   lastName: string;
   photo?: string;
   profileComplete: boolean;
+  /** Missing on sessions stored before deactivation existed; treat that as active. */
+  accountStatus?: AccountStatus;
 }
+
+export type AccountStatus = 'active' | 'deactivated';
 
 export interface UserProfile {
   _id: string;
@@ -37,6 +41,31 @@ export interface GetProfileResponse {
   success: boolean;
   message?: string;
   user: UserProfile;
+}
+
+/** PUT /profile/me. Omitted fields are left unchanged. */
+export interface UpdateProfilePayload {
+  firstName?: string;
+  lastName?: string;
+  about?: string;
+  industry?: string;
+  educationLevel?: string;
+  homeCountry?: string;
+  currentProvince?: string;
+  currentCountry?: string;
+  currentCity?: string;
+  languages?: string[];
+  interests?: string[];
+  lookingFor?: string[];
+  gender?: string;
+  dateOfBirth?: string;
+}
+
+export interface UploadPhotoResponse {
+  success: boolean;
+  message?: string;
+  /** The new photo's URL. */
+  photo?: string;
 }
 
 export interface RegisterPayload {
@@ -82,6 +111,7 @@ export interface MessageResponse {
 export interface Match {
   _id: string;
   firstName: string;
+  username: string;
   about?: string;
   jobTitle?: string;
   company?: string;
@@ -116,6 +146,7 @@ export interface Connection {
   _id: string;
   firstName: string;
   lastName: string;
+  username: string;
   homeCountry: string;
   currentProvince: string;
   currentCountry: string;
@@ -135,6 +166,7 @@ export interface GetConnectionsResponse {
 export interface ConnectionRequestSender {
   _id: string;
   firstName: string;
+  username: string;
   dateOfBirth?: string;
   homeCountry: string;
   currentProvince: string;
@@ -208,6 +240,7 @@ export interface ChatConversationUser {
   _id: string;
   firstName: string;
   lastName: string;
+  username: string;
   photo?: string;
   currentProvince?: string;
   currentCountry?: string;
@@ -266,3 +299,45 @@ export interface ChatUserTypingPayload {
 export type ChatSendMessageAck =
   | { success: true; message: ChatMessage }
   | { success: false; message: string };
+
+// ---- Settings ----
+
+export interface ChangeEmailResponse extends MessageResponse {
+  email?: string;
+}
+
+export interface ChangeUsernameResponse extends MessageResponse {
+  username?: string;
+}
+
+export interface ReactivateAccountResponse extends MessageResponse {
+  accountStatus: AccountStatus;
+}
+
+export interface BlockedAccountUser {
+  _id: string;
+  firstName: string;
+  currentProvince?: string;
+  currentCountry?: string;
+}
+
+export interface BlockedAccount {
+  _id: string;
+  /** Null when the blocked account has since been deleted. */
+  blocked: BlockedAccountUser | null;
+  createdAt?: string;
+}
+
+export interface GetBlockedUsersResponse {
+  success: boolean;
+  blockedUsers: BlockedAccount[];
+}
+
+/** A screenshot picked on the device, sent as a multipart file. */
+export interface LocalImage {
+  uri: string;
+  name: string;
+  type: string;
+  /** Bytes, when the picker reports it. */
+  size?: number;
+}

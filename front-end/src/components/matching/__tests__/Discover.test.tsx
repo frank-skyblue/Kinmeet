@@ -7,6 +7,7 @@ import Discover from '../Discover';
 const mockMatches = [
   {
     _id: 'match-1',
+    username: 'marie',
     firstName: 'Marie',
     homeCountry: 'France',
     currentProvince: 'Ontario',
@@ -17,6 +18,7 @@ const mockMatches = [
   },
   {
     _id: 'match-2',
+    username: 'julien',
     firstName: 'Julien',
     homeCountry: 'France',
     currentProvince: 'BC',

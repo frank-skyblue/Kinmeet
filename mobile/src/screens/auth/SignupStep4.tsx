@@ -7,6 +7,7 @@ import {
   LANGUAGE_OPTIONS,
   LOOKING_FOR_OPTIONS,
 } from '../../constants/profileOptions';
+import { listHandlers } from '../../utils/listField';
 import type { SignupStepProps } from './signupForm';
 
 type SignupStep4Props = SignupStepProps & {
@@ -14,17 +15,6 @@ type SignupStep4Props = SignupStepProps & {
   onBack: () => void;
   onSubmit: () => void;
 };
-
-/** Add/remove/change helpers for a list field that always keeps at least one (possibly empty) row. */
-const listHandlers = (items: string[], save: (next: string[]) => void) => ({
-  onAdd: () => save([...items, '']),
-  onRemove: (index: number) => {
-    const next = items.filter((_, i) => i !== index);
-    save(next.length > 0 ? next : ['']);
-  },
-  onChange: (index: number, value: string) =>
-    save(items.map((item, i) => (i === index ? value : item))),
-});
 
 export const SignupStep4 = ({
   form,

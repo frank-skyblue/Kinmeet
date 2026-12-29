@@ -6,7 +6,7 @@ import { render } from '@testing-library/react';
 import Chat from '../Chat';
 import { CHAT_SOCKET_EVENTS } from '../../../constants/chatSocketEvents';
 import { ChatInboxProvider } from '../../../contexts/ChatInboxProvider';
-import type { ChatMessage, ChatSendMessagePayload, GetConversationsResponse, UserProfile } from '../../../types';
+import type { ChatMessage, ChatSendMessagePayload, GetConversationsResponse } from '../../../types';
 import { CHAT_THREAD_INBOUND_EVENTS } from './chatSocketTestConstants';
 
 const today = new Date();
@@ -32,23 +32,13 @@ const mockMessages: ChatMessage[] = [
   },
 ];
 
-const mockUserProfile: Pick<
-  UserProfile,
-  '_id' | 'firstName' | 'lastName' | 'currentProvince' | 'currentCountry'
-> = {
-  _id: 'other-1',
-  firstName: 'Marie',
-  lastName: 'Dupont',
-  currentProvince: 'Ontario',
-  currentCountry: 'Canada',
-};
-
 const mockInboxResponse: GetConversationsResponse = {
   success: true,
   conversations: [
     {
       user: {
         _id: 'other-1',
+        username: 'marie',
         firstName: 'Marie',
         lastName: 'Dupont',
         currentProvince: 'Ontario',
@@ -66,9 +56,6 @@ vi.mock('../../../services/api', () => ({
     getConversation: vi.fn(),
     getConversations: vi.fn(),
     markAsRead: vi.fn(),
-  },
-  profileAPI: {
-    getUserProfile: vi.fn(),
   },
   getPhotoUrl: (p: string) => p,
 }));
@@ -99,7 +86,7 @@ vi.mock('../../../contexts/useSocket', () => ({
   }),
 }));
 
-import { chatAPI, profileAPI } from '../../../services/api';
+import { chatAPI } from '../../../services/api';
 import { uploadChatMedia } from '../../../services/chatMedia';
 import { ThemeProvider } from '../../../contexts/ThemeProvider';
 
@@ -128,10 +115,6 @@ describe('Chat', () => {
       messages: mockMessages,
     });
     vi.mocked(chatAPI.getConversations).mockResolvedValue(mockInboxResponse);
-    vi.mocked(profileAPI.getUserProfile).mockResolvedValue({
-      success: true,
-      user: mockUserProfile,
-    });
     mockSocket.on.mockClear();
     mockSocket.off.mockClear();
     mockSocket.emit.mockClear();
@@ -174,7 +157,7 @@ describe('Chat', () => {
     renderChat();
     await waitFor(() => {
       const link = screen.getByRole('link', { name: /view marie dupont.*profile/i });
-      expect(link).toHaveAttribute('href', '/profile/other-1');
+      expect(link).toHaveAttribute('href', '/profile/marie');
     });
   });
 
@@ -606,7 +589,6 @@ describe('Chat', () => {
         },
       ],
     });
-    vi.mocked(profileAPI.getUserProfile).mockRejectedValue(new Error('User not found'));
 
     renderChat();
 

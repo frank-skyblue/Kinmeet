@@ -152,8 +152,8 @@ const Requests: React.FC<RequestsProps> = ({ embedded = false }) => {
     }
   };
 
-  const handleViewProfile = (senderId: string) => {
-    navigate(`/profile/${senderId}`);
+  const handleViewProfile = (username: string) => {
+    navigate(`/profile/${username}`);
   };
 
   const handleBlock = async (
@@ -245,7 +245,7 @@ const Requests: React.FC<RequestsProps> = ({ embedded = false }) => {
               {paginatedRequests.map((request) => (
                 <article
                   key={request._id}
-                  onClick={() => handleViewProfile(request.sender._id)}
+                  onClick={() => handleViewProfile(request.sender.username)}
                   className="flex min-h-0 min-w-0 flex-col gap-3 rounded-kin-lg bg-surface p-3 shadow-kin-soft transition hover:shadow-kin-medium sm:p-3.5 cursor-pointer [&:hover:not(:has(.inner:hover))]:bg-surface-hover"
                 >
                   <div className="min-w-0 shrink-0 gap-3 border-b border-border pb-3">
@@ -279,7 +279,7 @@ const Requests: React.FC<RequestsProps> = ({ embedded = false }) => {
                         items={[
                           {
                             label: "View Profile",
-                            onSelect: () => handleViewProfile(request.sender._id),
+                            onSelect: () => handleViewProfile(request.sender.username),
                           },
                           {
                             label: "Report",

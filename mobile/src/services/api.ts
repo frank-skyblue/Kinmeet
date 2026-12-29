@@ -1,8 +1,16 @@
 import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { TOKEN_KEY } from '../constants/storage';
+import type { FeedbackCategory } from '../constants/feedbackOptions';
+import type { SupportIssueType } from '../constants/supportOptions';
+import { SESSION_ENDED_CODES, notifySessionEnded } from './sessionEvents';
 import type {
   AuthResponse,
+  ChangeEmailResponse,
+  ChangeUsernameResponse,
+  GetBlockedUsersResponse,
+  LocalImage,
+  ReactivateAccountResponse,
   GetConnectionRequestsResponse,
   GetConnectionsResponse,
   GetMatchesResponse,
@@ -13,6 +21,8 @@ import type {
   GetUserProfileResponse,
   MessageResponse,
   RegisterPayload,
+  UpdateProfilePayload,
+  UploadPhotoResponse,
 } from '../types';
 
 export type LocalPhoto = {
@@ -90,6 +100,22 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+api.interceptors.response.use(undefined, (error: unknown) => {
+  if (axios.isAxiosError(error) && error.response?.status === 401) {
+    const code = (error.response.data as { code?: string } | undefined)?.code;
+    const reason = code ? SESSION_ENDED_CODES[code] : undefined;
+    if (reason) notifySessionEnded(reason);
+  }
+  return Promise.reject(error);
+});
+
+/** React Native's FormData takes { uri, name, type } for a file; the DOM types don't know that. */
+const appendFile = (formData: FormData, field: string, file: { uri: string; name: string; type: string }) => {
+  formData.append(field, { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
+};
+
+const MULTIPART = { headers: { 'Content-Type': 'multipart/form-data' } };
+
 export const authAPI = {
   login: async (email: string, password: string) => {
     const response = await api.post<AuthResponse>('/auth/login', { email, password });
@@ -133,19 +159,31 @@ export const profileAPI = {
     return response.data;
   },
 
-  getUserProfile: async (userId: string) => {
-    const response = await api.get<GetUserProfileResponse>(`/profile/${userId}`);
+  getUserProfile: async (username: string) => {
+    const response = await api.get<GetUserProfileResponse>(`/profile/${username}`);
     return response.data;
   },
 
-  /** Uploads a local image (e.g. from expo-image-picker) as the profile photo. */
+  updateProfile: async (data: UpdateProfilePayload) => {
+    const response = await api.put<GetProfileResponse>('/profile/me', data);
+    return response.data;
+  },
+
   uploadPhoto: async (photo: LocalPhoto) => {
     const formData = new FormData();
-    // React Native's FormData takes { uri, name, type } for a file; the DOM types don't know that.
-    formData.append('photo', { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob);
-    const response = await api.post<MessageResponse>('/profile/photo', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    appendFile(formData, 'photo', photo);
+    const response = await api.post<UploadPhotoResponse>('/profile/photo', formData, MULTIPART);
+    return response.data;
+  },
+
+  deletePhoto: async () => {
+    const response = await api.delete<MessageResponse>('/profile/photo');
+    return response.data;
+  },
+
+  /** Permanently deletes the account. Allowed while deactivated. */
+  deleteProfile: async () => {
+    const response = await api.delete<MessageResponse>('/profile/me');
     return response.data;
   },
 };
@@ -223,6 +261,84 @@ export const blockAPI = {
 
   reportUser: async (userId: string, reason: string, details?: string) => {
     const response = await api.post<MessageResponse>('/block/report', { userId, reason, details });
+    return response.data;
+  },
+
+  unblockUser: async (userId: string) => {
+    const response = await api.delete<MessageResponse>(`/block/unblock/${userId}`);
+    return response.data;
+  },
+
+  getBlockedUsers: async () => {
+    const response = await api.get<GetBlockedUsersResponse>('/block/blocked');
+    return response.data;
+  },
+};
+
+export const settingsAPI = {
+  changeEmail: async (payload: { newEmail: string; currentPassword: string }) => {
+    const response = await api.patch<ChangeEmailResponse>('/settings/email', payload);
+    return response.data;
+  },
+
+  changeUsername: async (payload: { newUsername: string }) => {
+    const response = await api.patch<ChangeUsernameResponse>('/settings/username', payload);
+    return response.data;
+  },
+
+  changePassword: async (payload: { currentPassword: string; newPassword: string }) => {
+    const response = await api.patch<MessageResponse>('/settings/password', payload);
+    return response.data;
+  },
+
+  /** Signs the account out on every device, this one included. */
+  deactivateAccount: async (currentPassword: string) => {
+    const response = await api.post<MessageResponse>('/settings/account/deactivate', { currentPassword });
+    return response.data;
+  },
+
+  reactivateAccount: async () => {
+    const response = await api.post<ReactivateAccountResponse>('/settings/account/reactivate');
+    return response.data;
+  },
+};
+
+export const supportAPI = {
+  submitSupportRequest: async (payload: {
+    issueType: SupportIssueType;
+    subject?: string;
+    message: string;
+    followUp: boolean;
+    screenshots: LocalImage[];
+  }) => {
+    const formData = new FormData();
+    formData.append('issueType', payload.issueType);
+    if (payload.subject) formData.append('subject', payload.subject);
+    formData.append('message', payload.message);
+    formData.append('followUp', String(payload.followUp));
+    payload.screenshots.forEach((screenshot) => appendFile(formData, 'screenshots', screenshot));
+    const response = await api.post<MessageResponse & { supportRequestId?: string }>(
+      '/support',
+      formData,
+      MULTIPART,
+    );
+    return response.data;
+  },
+};
+
+export const feedbackAPI = {
+  submitFeedback: async (payload: {
+    category: FeedbackCategory;
+    message: string;
+    followUp: boolean;
+    screenshots: LocalImage[];
+  }) => {
+    const formData = new FormData();
+    formData.append('category', payload.category);
+    formData.append('message', payload.message);
+    formData.append('followUp', String(payload.followUp));
+    payload.screenshots.forEach((screenshot) => appendFile(formData, 'screenshots', screenshot));
+    const response = await api.post<MessageResponse & { feedbackId?: string }>('/feedback', formData, MULTIPART);
     return response.data;
   },
 };

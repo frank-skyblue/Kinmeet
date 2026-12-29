@@ -12,6 +12,12 @@ const renderLogin = async () => {
     login: jest.fn(),
     register: jest.fn(),
     logout: jest.fn(),
+    updateUser: jest.fn(),
+    reactivateAccount: jest.fn(),
+    deactivatedEmail: null,
+    dismissDeactivated: jest.fn(),
+    endSessionAfterDeactivation: jest.fn(),
+    authNotice: null,
   };
   const props = {
     navigation: { navigate: mockNavigate },

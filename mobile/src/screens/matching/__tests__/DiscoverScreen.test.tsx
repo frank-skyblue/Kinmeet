@@ -19,9 +19,10 @@ jest.mock('../../../services/api', () => ({
   getPhotoUrl: (path: string) => path,
 }));
 
-const makeMatch = (id: string, firstName: string, extra: Partial<Match> = {}): Match => ({
+const makeMatch = (id: string, firstName: string, username: string, extra: Partial<Match> = {}): Match => ({
   _id: id,
   firstName,
+  username,
   homeCountry: 'Poland',
   currentProvince: 'Ontario',
   currentCountry: 'Canada',
@@ -31,12 +32,12 @@ const makeMatch = (id: string, firstName: string, extra: Partial<Match> = {}): M
   ...extra,
 });
 
-const marie = makeMatch('u1', 'Marie', {
+const marie = makeMatch('u1', 'Marie', 'mar_c', {
   industry: 'Research',
   about: 'Physicist who loves chess.',
   educationLevel: 'Doctorate / PhD',
 });
-const pierre = makeMatch('u2', 'Pierre');
+const pierre = makeMatch('u2', 'Pierre', 'pie_c');
 
 const mockNavigate = jest.fn();
 
@@ -145,7 +146,7 @@ describe('DiscoverScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Profile', {
         screen: 'ProfileView',
-        params: { userId: 'u1' },
+        params: { username: 'mar_c' },
         initial: false,
       });
     });

@@ -194,7 +194,7 @@ export const chatService = {
                     }),
 
                     User.findById(connectedUserId).select(
-                        'firstName lastName photo currentProvince currentCountry accountStatus',
+                        'firstName lastName username photo currentProvince currentCountry accountStatus',
                     ),
                 ]);
 

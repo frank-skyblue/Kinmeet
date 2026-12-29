@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createTestApp, createTestUser, getAuthToken } from '../helpers';
 import { Block } from '../../models/Block';
 import { Connection } from '../../models/Connection';
+import { User } from '../../models/User';
 
 vi.mock('../../services/cloudinaryService', () => ({
   uploadImage: vi.fn().mockResolvedValue('https://cloudinary.com/test.jpg'),
@@ -32,101 +33,92 @@ describe('Profile Routes', () => {
     });
   });
 
-  describe('GET /api/profile/:userId', () => {
-    it('hides lastName for non-connected users', async () => {
-      const requester = await createTestUser({ email: 'a@test.com' });
-      const target = await createTestUser({ email: 'b@test.com', lastName: 'Hidden' });
-      const token = getAuthToken(requester);
+  describe('GET /api/profile/:username', () => {
+    const getByUsername = (viewer: Awaited<ReturnType<typeof createTestUser>>, username: string) =>
+      request(app)
+        .get(`/api/profile/${encodeURIComponent(username)}`)
+        .set('Authorization', `Bearer ${getAuthToken(viewer)}`);
 
-      const res = await request(app)
-        .get(`/api/profile/${target._id}`)
-        .set('Authorization', `Bearer ${token}`);
+    it('finds the user, ignoring case, and hides lastName when not connected', async () => {
+      const viewer = await createTestUser({ email: 'viewer@test.com' });
+      const target = await createTestUser({ email: 'target@test.com', username: 'albert', lastName: 'Hidden' });
+
+      const res = await getByUsername(viewer, 'Albert');
 
       expect(res.status).toBe(200);
+      expect(res.body.user._id).toBe(target._id.toString());
       expect(res.body.isConnected).toBe(false);
       expect(res.body.user.lastName).toBeUndefined();
+      expect(res.body.user.password).toBeUndefined();
     });
 
     it('shows lastName for connected users', async () => {
-      const requester = await createTestUser({ email: 'a@test.com' });
-      const target = await createTestUser({ email: 'b@test.com', lastName: 'Shown' });
-      await Connection.create({ user1: requester._id, user2: target._id });
-      const token = getAuthToken(requester);
+      const viewer = await createTestUser({ email: 'viewer@test.com' });
+      const target = await createTestUser({ email: 'target@test.com', username: 'albert', lastName: 'Shown' });
+      await Connection.create({ user1: viewer._id, user2: target._id });
 
-      const res = await request(app)
-        .get(`/api/profile/${target._id}`)
-        .set('Authorization', `Bearer ${token}`);
+      const res = await getByUsername(viewer, 'albert');
 
       expect(res.status).toBe(200);
       expect(res.body.isConnected).toBe(true);
       expect(res.body.user.lastName).toBe('Shown');
     });
 
+    it('returns 404 for an unknown username', async () => {
+      const viewer = await createTestUser({ email: 'viewer@test.com' });
+
+      const res = await getByUsername(viewer, 'nobody_here');
+
+      expect(res.status).toBe(404);
+    });
+
+    it('returns 404 when the target has blocked the viewer, same as a missing user', async () => {
+      const viewer = await createTestUser({ email: 'viewer@test.com' });
+      const target = await createTestUser({ email: 'target@test.com', username: 'albert' });
+      await Block.create({ blocker: target._id, blocked: viewer._id });
+
+      const blockedRes = await getByUsername(viewer, 'albert');
+      const missingRes = await getByUsername(viewer, 'nobody_here');
+
+      expect(blockedRes.status).toBe(404);
+      expect(blockedRes.body).toEqual(missingRes.body);
+    });
+
     it('returns 404 when the viewer has blocked the target', async () => {
-      const viewer = await createTestUser({ email: 'blocker@test.com' });
-      const target = await createTestUser({ email: 'blocked@test.com' });
+      const viewer = await createTestUser({ email: 'viewer@test.com' });
+      const target = await createTestUser({ email: 'target@test.com', username: 'albert' });
       await Block.create({ blocker: viewer._id, blocked: target._id });
 
-      const res = await request(app)
-        .get(`/api/profile/${target._id}`)
-        .set('Authorization', `Bearer ${getAuthToken(viewer)}`);
+      const res = await getByUsername(viewer, 'albert');
 
       expect(res.status).toBe(404);
-      expect(res.body.success).toBe(false);
     });
 
-    it('returns 404 when the target has blocked the viewer', async () => {
+    it('returns 404 for a deactivated account', async () => {
       const viewer = await createTestUser({ email: 'viewer@test.com' });
-      const target = await createTestUser({ email: 'blocker2@test.com' });
-      // reverse direction: the target is the blocker
-      await Block.create({ blocker: target._id, blocked: viewer._id });
+      const target = await createTestUser({ email: 'target@test.com', username: 'albert' });
+      await User.updateOne({ _id: target._id }, { accountStatus: 'deactivated' });
 
-      const res = await request(app)
-        .get(`/api/profile/${target._id}`)
-        .set('Authorization', `Bearer ${getAuthToken(viewer)}`);
+      const res = await getByUsername(viewer, 'albert');
 
       expect(res.status).toBe(404);
-      expect(res.body.success).toBe(false);
     });
 
-    it('does not leak that a block exists (same shape as a missing user)', async () => {
-      const viewer = await createTestUser({ email: 'viewer2@test.com' });
-      const target = await createTestUser({ email: 'blocked2@test.com' });
-      await Block.create({ blocker: target._id, blocked: viewer._id });
-      const token = getAuthToken(viewer);
+    it('returns 400 for a username that breaks the rules', async () => {
+      const viewer = await createTestUser({ email: 'viewer@test.com' });
 
-      const blockedRes = await request(app)
-        .get(`/api/profile/${target._id}`)
-        .set('Authorization', `Bearer ${token}`);
-      const missingRes = await request(app)
-        .get('/api/profile/000000000000000000000000')
-        .set('Authorization', `Bearer ${token}`);
-
-      expect(blockedRes.status).toBe(missingRes.status);
-      expect(blockedRes.body.message).toBe(missingRes.body.message);
-    });
-
-    it('still returns the profile when no block exists', async () => {
-      const viewer = await createTestUser({ email: 'viewer3@test.com' });
-      const target = await createTestUser({ email: 'target3@test.com', firstName: 'Visible' });
-
-      const res = await request(app)
-        .get(`/api/profile/${target._id}`)
-        .set('Authorization', `Bearer ${getAuthToken(viewer)}`);
-
-      expect(res.status).toBe(200);
-      expect(res.body.user.firstName).toBe('Visible');
-    });
-
-    it('returns 400 for invalid userId format', async () => {
-      const user = await createTestUser({ email: 'a@test.com' });
-      const token = getAuthToken(user);
-
-      const res = await request(app)
-        .get('/api/profile/not-an-id')
-        .set('Authorization', `Bearer ${token}`);
+      const res = await getByUsername(viewer, 'no spaces!');
 
       expect(res.status).toBe(400);
+    });
+
+    it('still serves /api/profile/me as your own profile', async () => {
+      const viewer = await createTestUser({ email: 'viewer@test.com', username: 'viewer', firstName: 'Viewer' });
+
+      const res = await request(app).get('/api/profile/me').set('Authorization', `Bearer ${getAuthToken(viewer)}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.user.firstName).toBe('Viewer');
     });
   });
 

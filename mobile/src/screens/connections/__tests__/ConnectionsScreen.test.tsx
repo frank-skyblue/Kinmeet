@@ -23,10 +23,11 @@ jest.mock('../../../services/api', () => ({
   getPhotoUrl: (path: string) => path,
 }));
 
-const kin = (id: string, firstName: string, lastName: string, extra: Partial<Connection> = {}): Connection => ({
+const kin = (id: string, firstName: string, lastName: string, username: string, extra: Partial<Connection> = {}): Connection => ({
   _id: id,
   firstName,
   lastName,
+  username,
   homeCountry: 'Poland',
   currentProvince: 'Ontario',
   currentCountry: 'Canada',
@@ -41,6 +42,7 @@ const request = (id: string, firstName: string, dateOfBirth?: string): Connectio
   createdAt: '2026-11-01T00:00:00.000Z',
   sender: {
     _id: `sender-${id}`,
+    username: firstName.toLowerCase(),
     firstName,
     dateOfBirth,
     homeCountry: 'France',
@@ -52,8 +54,8 @@ const request = (id: string, firstName: string, dateOfBirth?: string): Connectio
   },
 });
 
-const marie = kin('k1', 'Marie', 'Curie', { connectedAt: '2026-10-05T12:00:00.000Z' });
-const pierre = kin('k2', 'Pierre', 'Curie');
+const marie = kin('k1', 'Marie', 'Curie', 'mar_c', { connectedAt: '2026-10-05T12:00:00.000Z' });
+const pierre = kin('k2', 'Pierre', 'Curie', 'pie_c');
 
 const mockNavigate = jest.fn();
 let focusListener: (() => void) | undefined;
@@ -127,7 +129,7 @@ describe('ConnectionsScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Chat', {
         screen: 'ChatThread',
-        params: { userId: 'k1' },
+        params: { userId: 'k1', username: 'mar_c' },
         initial: false,
       });
     });
@@ -140,7 +142,7 @@ describe('ConnectionsScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Profile', {
         screen: 'ProfileView',
-        params: { userId: 'k1' },
+        params: { username: 'mar_c' },
         initial: false,
       });
     });
@@ -333,7 +335,7 @@ describe('ConnectionsScreen', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith('Profile', {
         screen: 'ProfileView',
-        params: { userId: 'sender-r2' },
+        params: { username: 'luc' },
         initial: false,
       });
     });

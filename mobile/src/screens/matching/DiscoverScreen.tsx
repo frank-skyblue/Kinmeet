@@ -114,7 +114,7 @@ export const DiscoverScreen = ({ navigation }: DiscoverScreenProps) => {
     // initial: false keeps the user's own profile (ProfileHome) under it, so Back returns there.
     navigation.navigate('Profile', {
       screen: 'ProfileView',
-      params: { userId: match._id },
+      params: { username: match.username },
       initial: false,
     });
   };

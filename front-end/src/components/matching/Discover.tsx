@@ -18,7 +18,6 @@ import DiscoverEmptyState from './DiscoverEmptyState';
  */
 type DiscoverMatch = Match & {
   lastName?: string;
-  username?: string;
   dateOfBirth?: string;
   age?: number;
 };
@@ -182,8 +181,8 @@ const Discover: React.FC = () => {
     }
   };
 
-  const handleViewProfile = (userId: string) => {
-    navigate(`/profile/${userId}`);
+  const handleViewProfile = (username: string) => {
+    navigate(`/profile/${username}`);
   };
 
   const handleBlock = async (userId: string, displayName: string) => {
@@ -298,7 +297,7 @@ const Discover: React.FC = () => {
               items={[
                 {
                   label: 'View full profile',
-                  onSelect: () => handleViewProfile(currentMatch._id),
+                  onSelect: () => handleViewProfile(currentMatch.username),
                 },
                 {
                   label: 'Report',

@@ -35,6 +35,7 @@ vi.mock("../../../services/api", () => ({
 import { connectionsAPI } from "../../../services/api";
 
 const baseConnection = {
+  username: "kin",
   lastName: "Test",
   homeCountry: "France",
   currentProvince: "Ontario",
@@ -48,6 +49,7 @@ const buildConnections = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
     ...baseConnection,
     _id: `conn-${i + 1}`,
+    username: `kin${i + 1}`,
     firstName: `Kin${i + 1}`,
   }));
 
@@ -85,7 +87,7 @@ const renderHub = (initialEntry = "/connections") =>
       <LocationProbe />
       <Routes>
         <Route path="/connections" element={<ConnectionsHub />} />
-        <Route path="/profile/:userId" element={<ProfileStub />} />
+        <Route path="/profile/:username" element={<ProfileStub />} />
         <Route path="/discover" element={<DiscoverStub />} />
       </Routes>
     </MemoryRouter>,
@@ -265,7 +267,7 @@ describe("ConnectionsHub", () => {
       <MemoryRouter initialEntries={["/discover"]}>
         <Routes>
           <Route path="/connections" element={<ConnectionsHub />} />
-          <Route path="/profile/:userId" element={<ProfileStub />} />
+          <Route path="/profile/:username" element={<ProfileStub />} />
           <Route path="/discover" element={<DiscoverStub />} />
         </Routes>
       </MemoryRouter>,

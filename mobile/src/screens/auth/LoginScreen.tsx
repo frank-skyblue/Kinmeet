@@ -17,7 +17,7 @@ import { getErrorMessage } from '../../utils/error';
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 export const LoginScreen = ({ navigation }: LoginScreenProps) => {
-  const { login } = useAuth();
+  const { login, authNotice } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -71,6 +71,15 @@ export const LoginScreen = ({ navigation }: LoginScreenProps) => {
           <Text className="mb-8 mt-2 text-center text-base text-kin-teal">
             Connect with your homeland community abroad
           </Text>
+
+          {authNotice && !error ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              className="mb-6 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+            >
+              {authNotice}
+            </Text>
+          ) : null}
 
           {error ? (
             <Text

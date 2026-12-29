@@ -28,8 +28,8 @@ const getSummary = (connection: Connection) => {
 type KinsListProps = {
   /** Changes whenever the Kins screen comes back into view, to reload the list. */
   refreshKey: number;
-  onOpenProfile: (userId: string) => void;
-  onMessage: (userId: string) => void;
+  onOpenProfile: (username: string) => void;
+  onMessage: (userId: string, username: string) => void;
   onOpenDiscover: () => void;
 };
 
@@ -196,7 +196,7 @@ export const KinsList = ({ refreshKey, onOpenProfile, onMessage, onOpenDiscover 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`View ${fullName}'s profile`}
-              onPress={() => onOpenProfile(connection._id)}
+              onPress={() => onOpenProfile(connection.username)}
               className={`flex-row items-center gap-3 rounded-2xl bg-white px-3 py-4 active:opacity-80 ${
                 isBusy ? 'opacity-50' : ''
               }`}
@@ -222,7 +222,7 @@ export const KinsList = ({ refreshKey, onOpenProfile, onMessage, onOpenDiscover 
                 accessibilityRole="button"
                 accessibilityLabel={`Message ${fullName}`}
                 hitSlop={4}
-                onPress={() => onMessage(connection._id)}
+                onPress={() => onMessage(connection._id, connection.username)}
                 className="h-10 w-10 items-center justify-center rounded-xl bg-kin-coral active:opacity-80"
               >
                 <Ionicons name="chatbubble-ellipses-outline" size={20} color={COLORS.white} />
