@@ -1,16 +1,19 @@
 import React, { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useChatInbox } from "../../contexts/chatInboxContext";
+import { useAuth } from "../../contexts/useAuth";
 import ChatSidebar from "./ChatSidebar";
 import ChatThread from "./ChatThread";
 
 const Chat: React.FC = () => {
   const { userId } = useParams<{ userId: string }>();
-  const { refetchInbox } = useChatInbox();
+  const { user } = useAuth();
+  const { refetchInbox, profileReturnRef } = useChatInbox();
 
   useEffect(() => {
+    if (!userId) profileReturnRef.current = null;
     void refetchInbox();
-  }, [userId, refetchInbox]);
+  }, [userId, refetchInbox, profileReturnRef]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas md:flex-row">
@@ -28,7 +31,7 @@ const Chat: React.FC = () => {
         }`}
       >
         {userId ? (
-          <ChatThread userId={userId} />
+          <ChatThread key={`${user?.id}:${userId}`} userId={userId} />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center bg-canvas p-8 text-center">
             <div className="max-w-sm">

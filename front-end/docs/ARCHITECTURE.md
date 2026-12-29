@@ -64,7 +64,7 @@ Inside `App`:
 | Theme | `theme-context.ts`, `ThemeProvider.tsx` | `useTheme()` — preference, resolved theme, and `setPreference`. |
 | Auth | `AuthContext.tsx` | `useAuth()` — app-wide identity and token. |
 | Socket | `SocketContext.tsx` | `useSocket()` — real-time connection after login. |
-| Chat inbox | `chatInboxContext.ts`, `ChatInboxProvider.tsx` | `useChatInbox()` — conversations, unread count, refetch, merge helpers for new messages. |
+| Chat inbox | `chatInboxContext.ts`, `ChatInboxProvider.tsx` | `useChatInbox()` — conversations, unread count, refetch, and one account-scoped in-memory draft/scroll anchor for returning from a chat profile. |
 | Connection requests | `connectionRequestsContext.ts`, `ConnectionRequestsProvider.tsx` | `useConnectionRequests()` — pending requests + refetch. |
 
 Local and page-level state stay in components unless multiple distant trees need the same data (then consider context or lifting state deliberately).

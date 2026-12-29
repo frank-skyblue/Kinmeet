@@ -166,8 +166,24 @@ describe('chatService', () => {
       expect(conversations).toHaveLength(1);
       expect(conversations[0].lastMessage?.content).toBe('Hey');
       expect(conversations[0].unreadCount).toBe(1);
-      expect(conversations[0].user?.firstName).toBe('Bob');
+      expect(conversations[0].user).toMatchObject({
+        firstName: 'Bob',
+        homeCountry: userB.homeCountry,
+        currentCountry: userB.currentCountry,
+      });
       expect(unreadConversationCount).toBe(1);
+    });
+
+    it('keeps both countries private for a deactivated peer', async () => {
+      const { userA, userB } = await connectUsers();
+      userB.accountStatus = 'deactivated';
+      await userB.save();
+
+      const { conversations } = await chatService.getConversations(userA._id.toString());
+      const peer = conversations[0].user;
+      expect(peer).toMatchObject({ unavailable: true });
+      expect(peer).not.toHaveProperty('homeCountry');
+      expect(peer).not.toHaveProperty('currentCountry');
     });
 
     it('returns empty for user with no connections', async () => {

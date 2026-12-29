@@ -124,10 +124,25 @@ export interface ChatConversationUser {
     firstName: string;
     lastName: string;
     photo?: string;
+    homeCountry?: string;
     currentProvince?: string;
     currentCountry?: string;
     /** Set when the other account is deactivated; its name is replaced with "Unavailable". */
     unavailable?: boolean;
+}
+
+export interface ChatScrollAnchor {
+    messageId: string;
+    offset: number;
+}
+
+export interface ChatProfileReturn {
+    accountId: string;
+    peerId: string;
+    locationKey: string;
+    draft: string;
+    stagedFile?: File;
+    anchor?: ChatScrollAnchor;
 }
 
 export interface ChatConversationSummary {

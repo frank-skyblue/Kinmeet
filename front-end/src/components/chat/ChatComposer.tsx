@@ -21,8 +21,7 @@ interface ChatComposerProps {
   onError: (message: string) => void;
   isSending: boolean;
   isConnected: boolean;
-  /** The other person's account is deactivated: nothing can be sent, text or media. */
-  isPeerUnavailable?: boolean;
+  peerAvailability: 'unknown' | 'available' | 'unavailable';
 }
 
 const iconButtonClass =
@@ -39,8 +38,10 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
   onError,
   isSending,
   isConnected,
-  isPeerUnavailable = false,
+  peerAvailability,
 }) => {
+  const isPeerUnavailable = peerAvailability === 'unavailable';
+  const canSend = isConnected && peerAvailability === 'available';
   const fileInputRef = useRef<HTMLInputElement>(null);
   // The browser may not be able to preview some formats (e.g. HEIC outside Safari).
   const [previewFailed, setPreviewFailed] = useState(false);
@@ -75,7 +76,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
   };
 
   const handleStartRecording = async () => {
-    await recorder.start();
+    if (canSend) await recorder.start();
   };
 
   if (recorder.state === 'recording') {
@@ -95,6 +96,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
         <button
           type="button"
           onClick={() => void handleStopRecording()}
+          disabled={!canSend}
           className={`${primaryActionClass} rounded-kin-sm px-4 py-3 font-montserrat cursor-pointer text-sm font-semibold shadow-kin-soft`}
           aria-label="Send voice message"
         >
@@ -139,6 +141,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
           ref={fileInputRef}
           type="file"
           accept="image/*"
+          disabled={!canSend}
           className="hidden"
           onChange={handleFileChange}
           aria-hidden
@@ -148,7 +151,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          disabled={!isConnected || isPeerUnavailable}
+          disabled={!canSend}
           className={iconButtonClass}
           aria-label={stagedImage ? 'Choose a different photo' : 'Choose a photo'}
         >
@@ -160,7 +163,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
           <button
             type="button"
             onClick={() => void handleStartRecording()}
-            disabled={!isConnected || !!stagedImage || isPeerUnavailable}
+            disabled={!canSend || !!stagedImage}
             className={iconButtonClass}
             aria-label="Record a voice message"
           >
@@ -185,7 +188,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
         />
         <button
           type="submit"
-          disabled={isSending || (!value.trim() && !stagedImage) || !isConnected || isPeerUnavailable}
+          disabled={isSending || (!value.trim() && !stagedImage) || !canSend}
           className={`${primaryActionClass} flex items-center rounded-kin-sm px-6 py-3 font-montserrat font-semibold shadow-kin-soft transition hover:shadow-kin-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
           aria-label="Send message"
         >

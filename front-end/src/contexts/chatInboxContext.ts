@@ -1,5 +1,5 @@
-import { createContext, useContext } from 'react';
-import type { ChatConversationSummary } from '../types';
+import { createContext, useContext, type RefObject } from 'react';
+import type { ChatConversationSummary, ChatProfileReturn } from '../types';
 
 export interface ChatInboxContextValue {
   conversations: ChatConversationSummary[];
@@ -7,6 +7,7 @@ export interface ChatInboxContextValue {
   isLoadingInbox: boolean;
   inboxError: string;
   refetchInbox: () => Promise<void>;
+  profileReturnRef: RefObject<ChatProfileReturn | null>;
 }
 
 export const ChatInboxContext = createContext<ChatInboxContextValue | undefined>(
