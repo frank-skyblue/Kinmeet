@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { render } from '@testing-library/react';
 import Chat from '../Chat';
 import { CHAT_SOCKET_EVENTS } from '../../../constants/chatSocketEvents';
@@ -34,11 +34,12 @@ const mockMessages: ChatMessage[] = [
 
 const mockUserProfile: Pick<
   UserProfile,
-  '_id' | 'firstName' | 'lastName' | 'currentProvince' | 'currentCountry'
+  '_id' | 'firstName' | 'lastName' | 'homeCountry' | 'currentProvince' | 'currentCountry'
 > = {
   _id: 'other-1',
   firstName: 'Marie',
   lastName: 'Dupont',
+  homeCountry: 'France',
   currentProvince: 'Ontario',
   currentCountry: 'Canada',
 };
@@ -51,6 +52,7 @@ const mockInboxResponse: GetConversationsResponse = {
         _id: 'other-1',
         firstName: 'Marie',
         lastName: 'Dupont',
+        homeCountry: 'France',
         currentProvince: 'Ontario',
         currentCountry: 'Canada',
       },
@@ -85,12 +87,8 @@ vi.mock('../../../services/chatMedia', () => ({
   uploadChatMedia: vi.fn(),
 }));
 
-vi.mock('../../../contexts/useAuth', () => ({
-  useAuth: () => ({
-    user: { id: 'user-1', firstName: 'Test', lastName: 'User' },
-    isLoading: false,
-  }),
-}));
+const mockAuth = { user: { id: 'user-1', firstName: 'Test', lastName: 'User' }, isLoading: false };
+vi.mock('../../../contexts/useAuth', () => ({ useAuth: () => mockAuth }));
 
 vi.mock('../../../contexts/useSocket', () => ({
   useSocket: () => ({
@@ -103,27 +101,35 @@ import { chatAPI, profileAPI } from '../../../services/api';
 import { uploadChatMedia } from '../../../services/chatMedia';
 import { ThemeProvider } from '../../../contexts/ThemeProvider';
 
-const renderChat = () =>
+const ProfileStub = () => {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button onClick={() => navigate(-1)}>Back</button>
+      <Link to="/chat/other-1">New chat entry</Link>
+    </>
+  );
+};
+
+const renderChat = (strict = false) =>
   render(
-		<ThemeProvider>
-			<MemoryRouter initialEntries={['/chat/other-1']}>
-				<Routes>
-					<Route
-						path="/chat/:userId"
-						element={
-							<ChatInboxProvider>
-								<Chat />
-							</ChatInboxProvider>
-						}
-					/>
-				</Routes>
-			</MemoryRouter>
-		</ThemeProvider>,
+    <ThemeProvider>
+      <MemoryRouter initialEntries={['/chat/other-1']}>
+        <ChatInboxProvider>
+          <Routes>
+            <Route path="/chat/:userId" element={<Chat />} />
+            <Route path="/profile/:userId" element={<ProfileStub />} />
+          </Routes>
+        </ChatInboxProvider>
+      </MemoryRouter>
+    </ThemeProvider>,
+    { reactStrictMode: strict },
   );
 
 describe('Chat', () => {
   beforeEach(() => {
-    vi.mocked(chatAPI.getConversation).mockResolvedValue({
+    mockAuth.user = { ...mockAuth.user, id: 'user-1' };
+    vi.mocked(chatAPI.getConversation).mockReset().mockResolvedValue({
       success: true,
       messages: mockMessages,
     });
@@ -160,14 +166,43 @@ describe('Chat', () => {
     }
   });
 
-  it('displays other user name and location', async () => {
-    renderChat();
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { level: 2, name: /Marie Dupont/i }),
-      ).toBeInTheDocument();
-      expect(screen.getByText('Ontario, Canada')).toBeInTheDocument();
+  it('distinguishes the home flag from the current location without losing the unread label', async () => {
+    vi.mocked(chatAPI.getConversations).mockResolvedValue({
+      ...mockInboxResponse,
+      conversations: [{ ...mockInboxResponse.conversations[0], unreadCount: 1 }],
     });
+    renderChat();
+    const row = await screen.findByRole('button', { name: 'Open chat with Marie Dupont, unread messages' });
+    expect(row).toHaveAccessibleDescription('Home country: France');
+    expect(row.querySelector('.fi-fr')).toBeInTheDocument();
+    expect(row.querySelector('.fi-ca')).toBeNull();
+    expect(row).not.toHaveTextContent('Canada');
+    const link = await screen.findByRole('link', { name: "View Marie Dupont's profile" });
+    expect(link.querySelector('h2 .fi-fr')).toBeInTheDocument();
+    expect(link.querySelector('p .fi-ca')).toBeInTheDocument();
+    expect(link).toHaveAccessibleDescription('Home country: France Currently living in Ontario, Canada');
+    expect(screen.getByText('Ontario, Canada')).toBeInTheDocument();
+  });
+
+  it('omits missing flags and empty location details for legacy data', async () => {
+    vi.mocked(profileAPI.getUserProfile).mockResolvedValue({
+      success: true,
+      user: { ...mockUserProfile, homeCountry: ' N/A ', currentProvince: 'N/A', currentCountry: '  ' },
+    });
+    vi.mocked(chatAPI.getConversations).mockResolvedValue({
+      ...mockInboxResponse,
+      conversations: [{ ...mockInboxResponse.conversations[0], user: {
+        _id: 'other-1', firstName: 'Marie', lastName: 'Dupont', homeCountry: ' N/A ', currentCountry: 'Canada',
+      } }],
+    });
+    renderChat();
+    const link = await screen.findByRole('link', { name: /view marie/i });
+    expect(link.querySelector('p, .fi')).toBeNull();
+    const row = screen.getByRole('button', { name: /open chat/i });
+    expect(row.querySelector('.fi')).toBeNull();
+    expect(row).not.toHaveAccessibleDescription();
+    expect(link).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/Home country:/)).toBeNull();
   });
 
   it('links chat header to the other user profile', async () => {
@@ -249,6 +284,199 @@ describe('Chat', () => {
 
     await user.click(screen.getByText('Hello Marie!'));
     expect(screen.getByTestId('chat-message-timestamp')).toHaveTextContent(/\d/);
+  });
+
+  describe('returning from a profile', () => {
+    const anchor = { ...mockMessages[0], _id: '000000000000000000000010', content: 'Reading here' };
+    const latest = { ...mockMessages[1], _id: '000000000000000000000020' };
+
+    const openFromHistory = async () => {
+      vi.mocked(chatAPI.getConversation).mockImplementation(async (_, cursor) => cursor
+        ? { success: true, messages: [anchor], nextCursor: anchor._id }
+        : { success: true, messages: [latest], nextCursor: latest._id });
+      renderChat(true);
+      fireEvent.click(await screen.findByText('Load earlier messages'));
+      await screen.findByText('Reading here');
+      const list = screen.getByTestId('chat-messages-scroll');
+      Object.defineProperty(list, 'scrollHeight', { value: 2000 });
+      Object.defineProperty(list, 'clientHeight', { value: 500 });
+      list.scrollTop = 80;
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.messageId === anchor._id) {
+          const scrollTop = this.closest('[data-testid="chat-messages-scroll"]')?.scrollTop ?? 0;
+          return new DOMRect(0, 100 - scrollTop, 100, 40);
+        }
+        return new DOMRect(0, 0, 400, 500);
+      });
+      fireEvent.change(screen.getByLabelText('Type a message'), { target: { value: 'Unsent' } });
+      fireEvent.click(screen.getByRole('link', { name: /view marie/i }));
+      await screen.findByText('Back');
+      vi.mocked(chatAPI.getConversation).mockClear();
+      vi.mocked(HTMLElement.prototype.scrollIntoView).mockClear();
+    };
+
+    it('restores the draft and older message offset once under StrictMode', async () => {
+      await openFromHistory();
+      fireEvent.click(screen.getByText('Back'));
+      await screen.findByText('Reading here');
+      expect(screen.getByLabelText('Type a message')).toHaveValue('Unsent');
+      const list = screen.getByTestId('chat-messages-scroll');
+      expect(list.scrollTop).toBe(80);
+      fireEvent.scroll(list);
+      expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
+      expect(vi.mocked(chatAPI.getConversation).mock.calls).toEqual([['other-1', null], ['other-1', latest._id]]);
+    });
+
+    it('reaches the 217th message from the end after new arrivals, without gaps or extra pages', async () => {
+      await openFromHistory();
+      const arrivals = Array.from({ length: 215 }, (_, i) => ({
+        ...latest, _id: String(100 + i).padStart(24, '0'), content: `New ${i}`,
+      }));
+      const history = [anchor, latest, ...arrivals];
+      vi.mocked(chatAPI.getConversation).mockImplementation(async (_, cursor) => {
+        const end = cursor ? history.findIndex((message) => message._id === cursor) : history.length;
+        const messages = history.slice(Math.max(0, end - 36), end);
+        return { success: true, messages, nextCursor: messages.length === 36 ? messages[0]._id : null };
+      });
+      fireEvent.click(screen.getByText('Back'));
+      await screen.findByText('Reading here');
+      expect(chatAPI.getConversation).toHaveBeenCalledTimes(7);
+      const rows = screen.getAllByTestId('chat-message-bubble');
+      expect(rows.map((row) => row.textContent)).toEqual(history.map((message) => message.content));
+      expect(screen.getByTestId('chat-messages-scroll').scrollTop).toBe(80);
+    });
+
+    const returnWithSlowHistory = async () => {
+      await openFromHistory();
+      let release!: () => void;
+      const delay = new Promise<void>((resolve) => { release = resolve; });
+      vi.mocked(chatAPI.getConversations).mockImplementation(async () => {
+        await delay;
+        return mockInboxResponse;
+      });
+      vi.mocked(chatAPI.getConversation)
+        .mockResolvedValueOnce({ success: true, messages: [latest], nextCursor: latest._id })
+        .mockImplementationOnce(async () => {
+          await delay;
+          return { success: true, messages: [anchor], nextCursor: anchor._id };
+        });
+      fireEvent.click(screen.getByText('Back'));
+      const input = await screen.findByLabelText('Type a message');
+      expect(input).toHaveValue('Unsent');
+      expect(input).toBeEnabled();
+      fireEvent.change(input, { target: { value: 'Edited' } });
+      expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
+      return () => act(async () => { release(); });
+    };
+
+    it('lets the user edit the draft while history and the inbox are still loading', async () => {
+      const finish = await returnWithSlowHistory();
+      await finish();
+      expect(await screen.findByText('Reading here')).toBeInTheDocument();
+      expect(screen.getByLabelText('Type a message')).toHaveValue('Edited');
+      expect(screen.getByTestId('chat-messages-scroll').scrollTop).toBe(80);
+    });
+
+    it.each(['scroll', 'send'])('ignores late restoration after a user %s', async (action) => {
+      const finish = await returnWithSlowHistory();
+      const list = screen.getByTestId('chat-messages-scroll');
+      if (action === 'scroll') fireEvent.scroll(list, { target: { scrollTop: 300 } });
+      else fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+      await finish();
+      expect(screen.queryByText('Reading here')).toBeNull();
+      if (action === 'scroll') expect(list.scrollTop).toBe(300);
+      else expect(screen.getByLabelText('Type a message')).toHaveValue('');
+    });
+
+    it('reuses the in-flight page when manual pagination takes over', async () => {
+      const finish = await returnWithSlowHistory();
+      fireEvent.click(screen.getByText('Load earlier messages'));
+      await finish();
+      expect(await screen.findByText('Reading here')).toBeInTheDocument();
+      expect(chatAPI.getConversation).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('chat-messages-scroll').scrollTop).toBe(0);
+    });
+
+    it('reuses a pending page after scrolling away from the top and back', async () => {
+      const finish = await returnWithSlowHistory();
+      const list = screen.getByTestId('chat-messages-scroll');
+      fireEvent.scroll(list, { target: { scrollTop: 300 } });
+      fireEvent.scroll(list, { target: { scrollTop: 80 } });
+      await finish();
+
+      expect(vi.mocked(chatAPI.getConversation).mock.calls).toEqual([['other-1', null], ['other-1', latest._id]]);
+      expect(screen.getAllByText('Reading here')).toHaveLength(1);
+    });
+
+    it('shares a later pending cursor when manual pagination catches up', async () => {
+      await openFromHistory();
+      const middle = { ...latest, _id: '000000000000000000000015', content: 'Middle page' };
+      let release!: () => void;
+      const delay = new Promise<void>((resolve) => { release = resolve; });
+      vi.mocked(chatAPI.getConversation).mockImplementation(async (_, cursor) => {
+        if (!cursor) return { success: true, messages: [latest], nextCursor: latest._id };
+        if (cursor === latest._id) return { success: true, messages: [middle], nextCursor: middle._id };
+        await delay;
+        return { success: true, messages: [anchor], nextCursor: null };
+      });
+      fireEvent.click(screen.getByText('Back'));
+      await waitFor(() => expect(chatAPI.getConversation).toHaveBeenCalledWith('other-1', middle._id));
+      fireEvent.click(screen.getByText('Load earlier messages'));
+      await screen.findByText('Middle page');
+      fireEvent.click(screen.getByText('Load earlier messages'));
+      await act(async () => { release(); });
+
+      const calls = vi.mocked(chatAPI.getConversation).mock.calls;
+      expect(calls.filter(([, cursor]) => cursor === middle._id)).toHaveLength(1);
+      expect(screen.getAllByTestId('chat-message-bubble').map((row) => row.textContent))
+        .toEqual([anchor.content, middle.content, latest.content]);
+    });
+
+    it('keeps the draft and allows manual retry if an earlier page fails', async () => {
+      await openFromHistory();
+      vi.mocked(chatAPI.getConversation)
+        .mockResolvedValueOnce({ success: true, messages: [latest], nextCursor: latest._id })
+        .mockRejectedValueOnce(new Error('Offline'));
+      fireEvent.click(screen.getByText('Back'));
+      expect(await screen.findByLabelText('Type a message')).toHaveValue('Unsent');
+      expect(chatAPI.getConversation).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByText('Load earlier messages'));
+      expect(await screen.findByText('Reading here')).toBeInTheDocument();
+    });
+
+    it('keeps the draft and stops when pagination has passed the anchor', async () => {
+      await openFromHistory();
+      const earlier = { ...anchor, _id: '000000000000000000000001' };
+      vi.mocked(chatAPI.getConversation).mockResolvedValueOnce({
+        success: true, messages: [earlier, latest], nextCursor: earlier._id,
+      });
+      fireEvent.click(screen.getByText('Back'));
+      expect(await screen.findByLabelText('Type a message')).toHaveValue('Unsent');
+      expect(chatAPI.getConversation).toHaveBeenCalledTimes(1);
+      expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+    });
+
+    it.each(['new entry', 'different account'])('does not restore into a %s', async (destination) => {
+      await openFromHistory();
+      if (destination === 'different account') mockAuth.user = { ...mockAuth.user, id: 'user-2' };
+      fireEvent.click(screen.getByText(destination === 'new entry' ? 'New chat entry' : 'Back'));
+      expect(await screen.findByLabelText('Type a message')).toHaveValue('');
+      expect(chatAPI.getConversation).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not carry a draft into a different conversation', async () => {
+      vi.mocked(chatAPI.getConversations).mockResolvedValue({
+        ...mockInboxResponse,
+        conversations: [...mockInboxResponse.conversations, {
+          user: { _id: 'other-2', firstName: 'Sam', lastName: 'Lee' }, lastMessage: null, unreadCount: 0,
+        }],
+      });
+      renderChat();
+      fireEvent.change(await screen.findByLabelText('Type a message'), { target: { value: 'Unsent' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Open chat with Sam Lee' }));
+      await waitFor(() => expect(chatAPI.getConversation).toHaveBeenCalledWith('other-2', null));
+      expect(await screen.findByLabelText('Type a message')).toHaveValue('');
+    });
   });
 
   describe('earlier messages', () => {
@@ -464,17 +692,26 @@ describe('Chat', () => {
       expect(uploadChatMedia).not.toHaveBeenCalled();
     });
 
-    it('sends the staged photo with the typed text as its caption', async () => {
+    it('keeps the staged photo and caption together across a StrictMode profile round trip and send', async () => {
+      vi.mocked(URL.createObjectURL).mockReturnValueOnce('blob:original').mockReturnValueOnce('blob:restored');
       vi.mocked(uploadChatMedia).mockResolvedValue({ id: 'att-3', version: 9, signature: 'sig3' });
       mockSocket.emit.mockImplementation((event: string, _payload: unknown, ack?: (err: Error | null, res: unknown) => void) => {
         if (event === CHAT_SOCKET_EVENTS.SEND_MESSAGE) ack?.(null, { success: true, message: { ...photoMessage, _id: 'msg-captioned', content: 'Beach day' } });
       });
       const user = userEvent.setup();
-      await renderWithMessages([]);
+      renderChat(true);
+      await screen.findByLabelText('Type a message');
 
       await choosePhoto(user);
       await user.type(screen.getByLabelText('Add a caption'), 'Beach day');
+      await user.click(screen.getByRole('link', { name: /view marie/i }));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:original');
+      await user.click(screen.getByText('Back'));
+      expect(await screen.findByLabelText('Add a caption')).toHaveValue('Beach day');
+      expect(screen.getByAltText('Selected photo: beach.png')).toHaveAttribute('src', 'blob:restored');
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:restored');
       await user.click(screen.getByRole('button', { name: 'Send message' }));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:restored');
 
       await waitFor(() => {
         expect(mockSocket.emit).toHaveBeenCalledWith(
@@ -595,31 +832,52 @@ describe('Chat', () => {
     });
   });
 
-  it('shows a deactivated peer as Unavailable, without a profile link or composer', async () => {
-    vi.mocked(chatAPI.getConversations).mockResolvedValue({
-      ...mockInboxResponse,
-      conversations: [
-        {
-          user: { _id: 'other-1', firstName: 'Unavailable', lastName: '', unavailable: true },
-          lastMessage: mockMessages[1],
-          unreadCount: 0,
-        },
-      ],
-    });
-    vi.mocked(profileAPI.getUserProfile).mockRejectedValue(new Error('User not found'));
+  it.each(['active', 'deactivated'])('guards messaging until the inbox confirms an %s peer', async (status) => {
+    let resolveInbox!: (result: GetConversationsResponse) => void;
+    const inbox = new Promise<GetConversationsResponse>((resolve) => { resolveInbox = resolve; });
+    vi.mocked(chatAPI.getConversations).mockReturnValue(inbox);
+    vi.mocked(profileAPI.getUserProfile).mockResolvedValue({ success: false });
+    renderChat(true);
 
-    renderChat();
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 2, name: 'Unavailable' })).toBeInTheDocument();
-    });
-    expect(screen.getByText('Hello Marie!')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /profile/i })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Type a message')).toBeDisabled();
-    expect(screen.getByPlaceholderText('This account is unavailable')).toBeInTheDocument();
-    // No photos or voice messages either.
-    expect(screen.getByRole('button', { name: 'Choose a photo' })).toBeDisabled();
+    const input = await screen.findByLabelText('Type a message');
+    const send = screen.getByRole('button', { name: 'Send message' });
+    const photo = screen.getByRole('button', { name: 'Choose a photo' });
     const recordButton = screen.queryByRole('button', { name: 'Record a voice message' });
+    expect(screen.getByText('Hello Marie!')).toBeInTheDocument();
+    expect(input).toBeEnabled();
+    fireEvent.change(input, { target: { value: 'Draft' } });
+    expect(send).toBeDisabled();
+    expect(photo).toBeDisabled();
+    if (recordButton) expect(recordButton).toBeDisabled();
+    fireEvent.submit(input.closest('form')!);
+    expect(mockSocket.emit).not.toHaveBeenCalledWith(CHAT_SOCKET_EVENTS.SEND_MESSAGE, expect.anything(), expect.anything());
+
+    await act(async () => {
+      resolveInbox(status === 'active' ? mockInboxResponse : {
+        ...mockInboxResponse,
+        conversations: [{
+          ...mockInboxResponse.conversations[0],
+          user: { _id: 'other-1', firstName: 'Unavailable', lastName: '', unavailable: true },
+        }],
+      });
+    });
+    expect(input).toHaveValue('Draft');
+    if (status === 'active') {
+      expect(send).toBeEnabled();
+      expect(photo).toBeEnabled();
+      fireEvent.click(send);
+      expect(mockSocket.emit).toHaveBeenCalledWith(
+        CHAT_SOCKET_EVENTS.SEND_MESSAGE, { receiverId: 'other-1', content: 'Draft' }, expect.any(Function),
+      );
+      return;
+    }
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Unavailable' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /profile/i })).not.toBeInTheDocument();
+    expect(input).toBeDisabled();
+    expect(screen.getByPlaceholderText('This account is unavailable')).toBeInTheDocument();
+    expect(send).toBeDisabled();
+    expect(photo).toBeDisabled();
     if (recordButton) expect(recordButton).toBeDisabled();
   });
 });

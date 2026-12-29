@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { chatAPI, profileAPI, getPhotoUrl } from '../../services/api';
 import { useAuth } from '../../contexts/useAuth';
 import { useSocket } from '../../contexts/useSocket';
@@ -11,10 +11,12 @@ import type {
   ChatMediaKind,
   ChatMessage,
   ChatMessagesReadPayload,
+  ChatScrollAnchor,
   ChatSendMessageAck,
   ChatSendMessagePayload,
   ChatTypingPayload,
   ChatUserTypingPayload,
+  GetConversationResponse,
   UserProfile,
 } from '../../types';
 import { primaryActionClass } from '../../constants/ui';
@@ -25,6 +27,9 @@ import {
 import { CHAT_IMAGE_MAX_BYTES, computeWaveform, prepareImage } from '../../utils/chatMedia';
 import { uploadChatMedia } from '../../services/chatMedia';
 import { getErrorMessage } from '../../utils/error';
+import CountryFlag from '../common/CountryFlag';
+import { PinIcon } from '../profile/profilePageIcons';
+import { loadHistoryToAnchor, visibleAnchor } from './chatHistory';
 import ChatComposer, { type StagedImage } from './ChatComposer';
 import { ImageAttachment, VoiceAttachment } from './ChatMessageMedia';
 import type { VoiceRecording } from './useVoiceRecorder';
@@ -51,6 +56,11 @@ const extensionForAudio = (mimeType: string) => {
   return 'webm';
 };
 
+const locationPart = (value?: string) => {
+  const part = value?.trim();
+  return part && part !== 'N/A' ? part : undefined;
+};
+
 interface ChatThreadProps {
   userId: string;
 }
@@ -58,12 +68,13 @@ interface ChatThreadProps {
 const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   const { user } = useAuth();
   const { socket, isConnected } = useSocket();
-  const { conversations, refetchInbox } = useChatInbox();
+  const { conversations, refetchInbox, profileReturnRef } = useChatInbox();
+  const { key: locationKey } = useLocation();
   const navigate = useNavigate();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [otherUser, setOtherUser] = useState<
-    Pick<UserProfile, '_id' | 'firstName' | 'lastName' | 'photo' | 'currentProvince' | 'currentCountry'> | null
+    Pick<UserProfile, '_id' | 'firstName' | 'lastName' | 'photo' | 'homeCountry' | 'currentProvince' | 'currentCountry'> | null
   >(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
@@ -75,7 +86,12 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const conversationUserIdRef = useRef(userId);
+  const mountedRef = useRef(false);
+  const startedRef = useRef(false);
+  const returnAnchorRef = useRef<ChatScrollAnchor | undefined>(undefined);
+  // This thread is keyed by account and peer. Cancelling a scroll does not cancel its requests.
+  const pendingPagesRef = useRef(new Map<string, Promise<GetConversationResponse>>());
+  const restoredTopRef = useRef<number | null>(null);
   const loadingOlderRef = useRef(false);
   const scrollRestoreRef = useRef<{ height: number; top: number } | null>(null);
   const lastMessageIdRef = useRef<string | undefined>(undefined);
@@ -83,21 +99,22 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingMediaRef = useRef(new Map<string, PendingMedia>());
   const [stagedImage, setStagedImage] = useState<(StagedImage & { file: File }) | null>(null);
-  const stagedImageRef = useRef<(StagedImage & { file: File }) | null>(null);
 
-  const setStaged = useCallback((next: (StagedImage & { file: File }) | null) => {
-    if (stagedImageRef.current) URL.revokeObjectURL(stagedImageRef.current.previewUrl);
-    stagedImageRef.current = next;
-    setStagedImage(next);
-  }, []);
+  const stageImage = (file: File) => {
+    setStagedImage({ file, name: file.name, previewUrl: URL.createObjectURL(file) });
+  };
 
-  // A photo chosen in one conversation must not be sent in the next.
-  useEffect(() => () => setStaged(null), [userId, setStaged]);
+  // Each preview belongs to the render that displays it, not to the saved File.
+  useEffect(() => {
+    if (stagedImage) return () => URL.revokeObjectURL(stagedImage.previewUrl);
+  }, [stagedImage]);
+
   const messageDateGroups = groupMessagesByDate(messages);
-  // History stays readable, but a deactivated peer has no profile and can't receive messages.
-  const isPeerUnavailable = Boolean(
-    conversations.find((conversation) => conversation.user?._id === userId)?.user?.unavailable,
-  );
+  const inboxPeer = conversations.find((conversation) => conversation.user?._id === userId)?.user;
+  // History is readable even for deactivated peers. Only active peers have a profile.
+  const peerAvailability = inboxPeer?.unavailable
+    ? 'unavailable'
+    : inboxPeer || otherUser?._id === userId ? 'available' : 'unknown';
 
   // Free the local preview copies of any unsent media when leaving the conversation.
   useEffect(() => {
@@ -109,13 +126,22 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   }, [userId]);
 
   useEffect(() => {
-    conversationUserIdRef.current = userId;
-    lastMessageIdRef.current = undefined;
-    isNearBottomRef.current = true;
-    setOlderCursor(null);
-    loadConversation();
-    loadUserProfile();
-  }, [userId]);
+    mountedRef.current = true;
+    // Chat keys this thread by account and peer. StrictMode may replay the mount effect.
+    if (!startedRef.current) {
+      startedRef.current = true;
+      const saved = profileReturnRef.current;
+      profileReturnRef.current = null;
+      if (saved && saved.accountId === user?.id && saved.peerId === userId && saved.locationKey === locationKey) {
+        setNewMessage(saved.draft);
+        if (saved.stagedFile) stageImage(saved.stagedFile);
+        returnAnchorRef.current = saved.anchor;
+      }
+      void loadConversation();
+      void loadUserProfile();
+    }
+    return () => { mountedRef.current = false; };
+  }, [userId, user?.id, locationKey, profileReturnRef]);
 
   useEffect(() => {
     if (!socket || !userId) return;
@@ -164,6 +190,24 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
     const container = scrollContainerRef.current;
     if (!container) return;
 
+    const lastMessage = messages[messages.length - 1];
+    const anchor = returnAnchorRef.current;
+    if (anchor) {
+      lastMessageIdRef.current = lastMessage?._id;
+      if (pendingPagesRef.current.size > 0) return;
+
+      returnAnchorRef.current = undefined;
+      const row = container.querySelector(`[data-message-id="${anchor.messageId}"]`);
+      if (row) {
+        container.scrollTop += row.getBoundingClientRect().top - container.getBoundingClientRect().top - anchor.offset;
+        restoredTopRef.current = container.scrollTop;
+        isNearBottomRef.current = false;
+      } else {
+        scrollToBottom();
+      }
+      return;
+    }
+
     const restore = scrollRestoreRef.current;
     if (restore) {
       scrollRestoreRef.current = null;
@@ -171,7 +215,6 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
       return;
     }
 
-    const lastMessage = messages[messages.length - 1];
     if (lastMessage?._id !== lastMessageIdRef.current) {
       const isFirstLoad = lastMessageIdRef.current === undefined;
       lastMessageIdRef.current = lastMessage?._id;
@@ -184,41 +227,77 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   }, [messages, isLoading, user?.id]);
 
   const loadConversation = async () => {
-    const requestedUserId = userId;
     try {
       const response = await chatAPI.getConversation(userId, null);
-      if (conversationUserIdRef.current !== requestedUserId) return;
-      if (response.success) {
-        setMessages(response.messages);
-        setOlderCursor(response.nextCursor ?? null);
-      }
-      await refetchInbox();
+      if (!mountedRef.current) return;
       setIsLoading(false);
+      if (response.success) {
+        // Keep socket messages that arrived while the latest page was loading.
+        const loaded = new Set(response.messages.map((message) => message._id));
+        setMessages((prev) => [...response.messages, ...prev.filter((message) => !loaded.has(message._id))]);
+        setOlderCursor(response.nextCursor ?? null);
+
+        const anchor = returnAnchorRef.current;
+        const cursor = response.nextCursor;
+        if (anchor && cursor && cursor === response.messages[0]?._id && cursor > anchor.messageId) {
+          void restoreHistory(anchor, cursor);
+        }
+      }
+      void refetchInbox();
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       setError('Failed to load conversation');
       console.error(err);
       setIsLoading(false);
     }
   };
 
+  const prependHistory = (older: ChatMessage[], nextCursor: string | null) => {
+    setMessages((prev) => {
+      const shown = new Set(prev.map((message) => message._id));
+      return [...older.filter((message) => !shown.has(message._id)), ...prev];
+    });
+    setOlderCursor(nextCursor);
+  };
+
+  const getHistoryPage = (cursor: string) => {
+    const pending = pendingPagesRef.current;
+    const existing = pending.get(cursor);
+    if (existing) return existing;
+
+    const request = chatAPI.getConversation(userId, cursor).finally(() => {
+      pending.delete(cursor);
+    });
+    pending.set(cursor, request);
+    return request;
+  };
+
+  const restoreHistory = async (anchor: ChatScrollAnchor, cursor: string) => {
+    const isActive = () => mountedRef.current && returnAnchorRef.current === anchor;
+    const history = await loadHistoryToAnchor(cursor, anchor.messageId, getHistoryPage, isActive);
+    if (!history || !isActive()) return;
+    // Leave the anchor for the layout effect, once all the rows are rendered.
+    prependHistory(history.messages, history.nextCursor);
+  };
+
+  const cancelRestoration = () => {
+    returnAnchorRef.current = undefined;
+  };
+
   const loadOlderMessages = async () => {
     if (!olderCursor || loadingOlderRef.current) return;
+    cancelRestoration();
     loadingOlderRef.current = true;
     setIsLoadingOlder(true);
-    const requestedUserId = userId;
     try {
-      const response = await chatAPI.getConversation(userId, olderCursor);
-      if (conversationUserIdRef.current !== requestedUserId || !response.success) return;
+      const response = await getHistoryPage(olderCursor);
+      if (!mountedRef.current || !response.success) return;
 
       const container = scrollContainerRef.current;
       if (container) {
         scrollRestoreRef.current = { height: container.scrollHeight, top: container.scrollTop };
       }
-      setMessages((prev) => {
-        const shown = new Set(prev.map((message) => message._id));
-        return [...response.messages.filter((message) => !shown.has(message._id)), ...prev];
-      });
-      setOlderCursor(response.nextCursor ?? null);
+      prependHistory(response.messages, response.nextCursor ?? null);
     } catch (err: unknown) {
       setError('Failed to load earlier messages');
       console.error(err);
@@ -231,7 +310,15 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   const handleMessagesScroll = (event: React.UIEvent<HTMLDivElement>) => {
     const list = event.currentTarget;
     isNearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
-    if (list.scrollTop < LOAD_OLDER_THRESHOLD_PX) void loadOlderMessages();
+    // Restoring a row near the top is not a request to load another page.
+    const restored = list.scrollTop === restoredTopRef.current;
+    restoredTopRef.current = null;
+    if (restored) return;
+    if (list.scrollTop < LOAD_OLDER_THRESHOLD_PX && olderCursor) {
+      void loadOlderMessages();
+    } else {
+      cancelRestoration();
+    }
   };
 
   const loadUserProfile = async () => {
@@ -252,13 +339,13 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // A deactivated peer can't receive anything; the composer is disabled too.
-    if (isPeerUnavailable) return;
+    if (peerAvailability !== 'available') return;
 
     if (stagedImage && userId && socket) {
+      cancelRestoration();
       const caption = newMessage.trim();
       const { file } = stagedImage;
-      setStaged(null);
+      setStagedImage(null);
       setNewMessage('');
       const typingStop: ChatTypingPayload = { receiverId: userId };
       socket.emit(CHAT_SOCKET_EVENTS.TYPING_STOP, typingStop);
@@ -268,6 +355,7 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
 
     if (!newMessage.trim() || !userId || !user || !socket) return;
 
+    cancelRestoration();
     const messageContent = newMessage.trim();
     const tempId = `temp-${Date.now()}`;
 
@@ -343,6 +431,7 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
 
   /** Uploads straight to Cloudinary, then sends the message with Cloudinary's receipt. */
   const sendPendingMedia = async (tempId: string) => {
+    if (peerAvailability !== 'available') return;
     const pending = pendingMediaRef.current.get(tempId);
     if (!pending) return;
 
@@ -403,6 +492,7 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
 
   /** Checks the chosen file and stages it; it's only sent when the user presses Send. */
   const handlePickImage = (file: File) => {
+    if (peerAvailability !== 'available') return;
     setError('');
     if (!file.type.startsWith('image/')) {
       setError('Please choose an image file');
@@ -412,7 +502,7 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
       setError('Photos must be under 5 MB');
       return;
     }
-    setStaged({ file, name: file.name, previewUrl: URL.createObjectURL(file) });
+    stageImage(file);
   };
 
   const sendImage = async (file: File, caption: string) => {
@@ -438,6 +528,8 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
   };
 
   const handleVoiceRecorded = async (recording: VoiceRecording) => {
+    if (peerAvailability !== 'available') return;
+    cancelRestoration();
     setError('');
     const waveform = await computeWaveform(recording.blob);
     const previewUrl = URL.createObjectURL(recording.blob);
@@ -491,6 +583,20 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
     navigate('/chat');
   };
 
+  const handleOpenProfile = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+    if (!user || event.defaultPrevented || event.button !== 0 || modified) return;
+    const list = scrollContainerRef.current;
+    profileReturnRef.current = {
+      accountId: user.id,
+      peerId: userId,
+      locationKey,
+      draft: newMessage,
+      stagedFile: stagedImage?.file,
+      anchor: returnAnchorRef.current ?? (list ? visibleAnchor(list) : undefined),
+    };
+  };
+
   if (isLoading) {
     return (
       <div className="flex min-h-[50vh] flex-1 items-center justify-center bg-canvas">
@@ -502,15 +608,21 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
     );
   }
 
+  const fullName = [otherUser?.firstName, otherUser?.lastName].filter(Boolean).join(' ');
+  const home = locationPart(otherUser?.homeCountry);
+  const country = locationPart(otherUser?.currentCountry);
+  const place = [locationPart(otherUser?.currentProvince), country].filter(Boolean).join(', ');
+  const description = [home && 'chat-peer-home', place && 'chat-peer-place'].filter(Boolean).join(' ');
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas">
       <div className="shrink-0 border-b border-border bg-surface px-4 py-4 shadow-kin-soft md:px-6">
-        <div className="mx-auto flex max-w-5xl items-center justify-between">
-          <div className="flex items-center gap-3 md:gap-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-3 md:gap-4">
             <button
               type="button"
               onClick={handleBackToInbox}
-              className="text-foreground transition hover:text-kin-coral md:hidden"
+              className="shrink-0 text-foreground transition hover:text-kin-coral md:hidden"
               aria-label="Back to inbox"
             >
               <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -518,7 +630,7 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
               </svg>
             </button>
 
-            {isPeerUnavailable ? (
+            {peerAvailability === 'unavailable' ? (
               <div className="flex min-w-0 items-center gap-3 md:gap-4">
                 <div
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-kin-stone-300 shadow-kin-soft md:h-12 md:w-12"
@@ -535,8 +647,10 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
             ) : otherUser && (
               <Link
                 to={`/profile/${userId}`}
+                onClick={handleOpenProfile}
                 className="flex min-w-0 items-center gap-3 rounded-kin-sm outline-none transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:gap-4"
-                aria-label={`View ${otherUser.firstName} ${otherUser.lastName}'s profile`}
+                aria-label={`View ${fullName}'s profile`}
+                aria-describedby={description || undefined}
               >
                 {otherUser.photo ? (
                   <img
@@ -550,19 +664,26 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
                   </div>
                 )}
 
-                <div className="min-w-0 text-left">
-                  <h2 className="truncate font-montserrat text-base font-bold text-foreground md:text-lg">
-                    {otherUser.firstName} {otherUser.lastName}
+                <div className="min-w-0 text-left [overflow-wrap:anywhere]">
+                  <h2 className="font-montserrat text-base font-bold text-foreground md:text-lg">
+                    {fullName}
+                    <CountryFlag country={home} className="ml-1 align-middle" />
                   </h2>
-                  <p className="truncate font-inter text-xs text-muted md:text-sm">
-                    {otherUser.currentProvince}, {otherUser.currentCountry}
-                  </p>
+                  {home && <span id="chat-peer-home" hidden>Home country: {home}</span>}
+                  {place && (
+                    <p id="chat-peer-place" className="font-inter text-xs text-muted md:text-sm">
+                      <PinIcon className="mr-1 inline-block h-3.5 w-3.5 align-middle" />
+                      <span className="sr-only">Currently living in </span>
+                      <span>{place}</span>
+                      <CountryFlag country={country} className="ml-1 align-middle" />
+                    </p>
+                  )}
                 </div>
               </Link>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {!isConnected && (
               <div className="flex items-center gap-2 font-inter text-sm text-kin-coral">
                 <div className="h-2 w-2 animate-pulse rounded-full bg-primary" />
@@ -629,6 +750,7 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
                     return (
                       <div
                         key={message._id}
+                        data-message-id={message._id}
                         className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
                       >
                         <div
@@ -659,6 +781,7 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
                   return (
                     <div
                       key={message._id}
+                      data-message-id={message._id}
                       className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
                     >
                       <div
@@ -733,12 +856,12 @@ const ChatThread: React.FC<ChatThreadProps> = ({ userId }) => {
           onSubmit={handleSendMessage}
           onPickImage={handlePickImage}
           stagedImage={stagedImage}
-          onRemoveStagedImage={() => setStaged(null)}
+          onRemoveStagedImage={() => setStagedImage(null)}
           onVoiceRecorded={(recording) => void handleVoiceRecorded(recording)}
           onError={setError}
           isSending={isSending}
           isConnected={isConnected}
-          isPeerUnavailable={isPeerUnavailable}
+          peerAvailability={peerAvailability}
         />
       </div>
     </div>

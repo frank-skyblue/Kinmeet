@@ -5,6 +5,7 @@ import { useChatInbox } from "../../contexts/chatInboxContext";
 import type { ChatMessage } from "../../types";
 import { describeMessagePreview } from "../../utils/chatMedia";
 import useTheme from "../../contexts/useTheme";
+import CountryFlag from "../common/CountryFlag";
 
 const CHAT_BUBBLE_ICON =
   "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z";
@@ -94,6 +95,9 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ activeUserId }) => {
             const peerId = row.user._id;
             const isActive = activeUserId === peerId;
             const unread = row.unreadCount > 0;
+            const homeCountry = row.user.homeCountry?.trim();
+            const home = row.user.unavailable || homeCountry === "N/A" ? undefined : homeCountry || undefined;
+            const homeId = `chat-home-${peerId}`;
 
             return (
               <li key={peerId}>
@@ -104,6 +108,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ activeUserId }) => {
                     isActive ? (isDark() ? 'bg-kin-coral-900' : 'bg-kin-coral-50') : ""
                   }`}
                   aria-current={isActive ? "true" : undefined}
+                  aria-describedby={home ? homeId : undefined}
                   aria-label={`Open chat with ${row.user.firstName} ${row.user.lastName}${
                     unread ? ", unread messages" : ""
                   }`}
@@ -121,10 +126,14 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({ activeUserId }) => {
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span
-                        className={`truncate font-inter text-foreground ${unread ? "font-bold" : "font-medium"}`}
-                      >
-                        {row.user.firstName} {row.user.lastName}
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span
+                          className={`truncate font-inter text-foreground ${unread ? "font-bold" : "font-medium"}`}
+                        >
+                          {row.user.firstName} {row.user.lastName}
+                        </span>
+                        <CountryFlag country={home} className="text-sm" />
+                        {home && <span id={homeId} hidden>Home country: {home}</span>}
                       </span>
                       {row.lastMessage?.createdAt && (
                         <span className="shrink-0 text-xs text-muted font-inter">

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { chatAPI } from '../services/api';
 import { getErrorMessage } from '../utils/error';
 import { CHAT_SOCKET_EVENTS } from '../constants/chatSocketEvents';
-import type { ChatConversationSummary, ChatMessage } from '../types';
+import type { ChatConversationSummary, ChatMessage, ChatProfileReturn } from '../types';
 import { ChatInboxContext } from './chatInboxContext';
 import { useAuth } from './useAuth';
 import { activeUserOrNull } from '../utils/account';
@@ -22,6 +22,7 @@ export const ChatInboxProvider: React.FC<ChatInboxProviderProps> = ({ children }
   const [inboxError, setInboxError] = useState('');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const everLoadedRef = useRef(false);
+  const profileReturnRef = useRef<ChatProfileReturn | null>(null);
 
   const refetchInbox = useCallback(async () => {
     if (!user) return;
@@ -45,6 +46,7 @@ export const ChatInboxProvider: React.FC<ChatInboxProviderProps> = ({ children }
 
   useEffect(() => {
     everLoadedRef.current = false;
+    return () => { profileReturnRef.current = null; };
   }, [user?.id]);
 
   useEffect(() => {
@@ -103,6 +105,7 @@ export const ChatInboxProvider: React.FC<ChatInboxProviderProps> = ({ children }
         isLoadingInbox,
         inboxError,
         refetchInbox,
+        profileReturnRef,
       }}
     >
       {children}
