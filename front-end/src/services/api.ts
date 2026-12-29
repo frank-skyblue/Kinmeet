@@ -2,6 +2,7 @@ import axios from 'axios';
 import { normalizeEmail } from '../utils/email';
 import type {
   AccountStatus,
+  AvatarCrop,
   ChatMediaKind,
   ChatUploadPass,
   ChangeEmailPayload,
@@ -18,6 +19,7 @@ import type {
   SubmitSupportRequestPayload,
   SubmitSupportRequestResponse,
   UpdateProfilePayload,
+  UploadPhotoResponse,
   RegisterNotificationDevicePayload,
   NotificationPreferencesResponse,
   GetConversationResponse,
@@ -178,10 +180,15 @@ export const profileAPI = {
     return response.data;
   },
 
-  uploadPhoto: async (file: File) => {
+  uploadPhoto: async (file: File, crop?: AvatarCrop) => {
     const formData = new FormData();
     formData.append('photo', file);
-    const response = await api.post('/profile/photo', formData, {
+    if (crop) {
+      formData.append('x', String(crop.x));
+      formData.append('y', String(crop.y));
+      formData.append('size', String(crop.size));
+    }
+    const response = await api.post<UploadPhotoResponse>('/profile/photo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return response.data;

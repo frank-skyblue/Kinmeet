@@ -17,6 +17,25 @@ export interface User {
     accountStatus?: AccountStatus;
 }
 
+/** Square in the original, EXIF-oriented image, measured from its top-left pixel. */
+export interface AvatarCrop {
+    x: number;
+    y: number;
+    size: number;
+}
+
+export interface StagedPhoto {
+    file: File;
+    crop: AvatarCrop;
+    preview: string;
+}
+
+export interface UploadPhotoResponse {
+    success: boolean;
+    photo: string;
+    photoFull?: string;
+}
+
 export interface UserProfile {
     _id: string;
     email?: string;
@@ -37,6 +56,7 @@ export interface UserProfile {
     interests: string[];
     lookingFor: string[];
     photo?: string;
+    photoFull?: string;
     profileComplete?: boolean;
     gender?: string;
     dateOfBirth?: string;

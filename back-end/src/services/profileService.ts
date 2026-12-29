@@ -6,17 +6,22 @@ import { ConnectionRequest } from '../models/ConnectionRequest';
 import { Message } from '../models/Message';
 import { DiscoverPass } from '../models/DiscoverPass';
 import { AppError } from '../middleware/errorHandler';
-import { dateOfBirthString } from '../middleware/schemas';
-import { uploadImage, destroyImage } from './cloudinaryService';
+import { dateOfBirthString, type AvatarCrop } from '../middleware/schemas';
+import {
+    buildAvatarUrls, destroyAvatar, destroyAvatarOriginal, getFullPhotoUrl, uploadAvatarOriginal,
+} from './cloudinaryService';
 import { attachmentService } from './attachmentService';
 import { notifyGroupInBackground } from './newPeopleAlertService';
 
-const AVATARS_SUBFOLDER = 'avatars';
+const profileResponse = (user: InstanceType<typeof User>) => ({
+    ...user.toJSON(),
+    photoFull: user.photo ? getFullPhotoUrl(user.photo, user.id) : undefined,
+});
 
 export const getProfile = async (userId: string) => {
     const user = await User.findById(userId).select('-password');
     if (!user) throw new AppError(404, 'User not found');
-    return user;
+    return profileResponse(user);
 };
 
 export const getUserProfile = async (requesterId: string, targetUserId: string) => {
@@ -41,7 +46,7 @@ export const getUserProfile = async (requesterId: string, targetUserId: string) 
     const user = await User.findOne({ _id: targetUserId, ...ACTIVE_ACCOUNT_FILTER }).select(selectFields);
     if (!user) throw new AppError(404, 'User not found');
 
-    return { user, isConnected: !!connection };
+    return { user: profileResponse(user), isConnected: !!connection };
 };
 
 export const updateProfile = async (userId: string, updates: Record<string, unknown>) => {
@@ -77,16 +82,12 @@ export const updateProfile = async (userId: string, updates: Record<string, unkn
     if (joinsGroup) {
         notifyGroupInBackground({ homeCountry: user.homeCountry, currentCountry: user.currentCountry });
     }
-    return user;
+    return profileResponse(user);
 };
 
 export const deleteProfile = async (userId: string) => {
     const userObjectId = new mongoose.Types.ObjectId(userId);
 
-    const userToDelete = await User.findById(userId);
-    if (userToDelete?.photo) {
-        await destroyImage(userToDelete.photo, AVATARS_SUBFOLDER);
-    }
     // Before the messages go: chat media lives in Cloudinary, not in the message rows.
     await attachmentService.deleteMediaForUser(userId);
 
@@ -111,39 +112,46 @@ export const deleteProfile = async (userId: string) => {
 
     const user = await User.findByIdAndDelete(userId);
     if (!user) throw new AppError(404, 'User not found');
+    if (user.photo) await destroyAvatar(user.photo, userId);
 };
 
-export const uploadPhoto = async (userId: string, fileBuffer: Buffer) => {
+export const uploadPhoto = async (userId: string, fileBuffer: Buffer, crop?: AvatarCrop) => {
     const user = await User.findById(userId);
     if (!user) throw new AppError(404, 'User not found');
 
-    if (user.photo) {
-        await destroyImage(user.photo, AVATARS_SUBFOLDER);
+    const previous = user.photo;
+    const { publicId, width, height } = await uploadAvatarOriginal(userId, fileBuffer);
+    let photos;
+    try {
+        if (!width || !height) throw new AppError(502, 'Could not read photo dimensions');
+        const size = Math.min(width, height);
+        const frame = crop ?? {
+            x: Math.round((width - size) / 2),
+            y: Math.round((height - size) / 2),
+            size,
+        };
+        if (frame.x + frame.size > width || frame.y + frame.size > height) {
+            throw new AppError(400, 'Avatar crop extends outside the photo');
+        }
+
+        photos = buildAvatarUrls(publicId, frame);
+        user.photo = photos.photo;
+        await user.save();
+    } catch (err: unknown) {
+        await destroyAvatarOriginal(publicId);
+        throw err;
     }
 
-    const url = await uploadImage(fileBuffer, {
-        subfolder: AVATARS_SUBFOLDER,
-        publicId: `${userId}-${Date.now()}`,
-        transformation: [
-            { width: 500, height: 500, crop: 'fill', gravity: 'face' },
-            { quality: 'auto', fetch_format: 'auto' },
-        ],
-    });
-
-    user.photo = url;
-    await user.save();
-
-    return url;
+    if (previous) await destroyAvatar(previous, userId);
+    return photos;
 };
 
 export const deletePhoto = async (userId: string) => {
     const user = await User.findById(userId);
     if (!user) throw new AppError(404, 'User not found');
 
-    if (user.photo) {
-        await destroyImage(user.photo, AVATARS_SUBFOLDER);
-    }
-
+    const previous = user.photo;
     user.photo = undefined;
     await user.save();
+    if (previous) await destroyAvatar(previous, userId);
 };

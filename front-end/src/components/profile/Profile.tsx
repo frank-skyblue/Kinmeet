@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { blockAPI, profileAPI } from '../../services/api';
+import { blockAPI, getPhotoUrl, profileAPI } from '../../services/api';
 import { useAuth } from '../../contexts/useAuth';
 import { getErrorMessage } from '../../utils/error';
 import type { UserProfile } from '../../types';
@@ -113,6 +113,7 @@ const Profile: React.FC = () => {
 		);
 	}
 
+	const expandedPhoto = profile.photoFull || profile.photo;
 	return (
 		<>
 			{error && (
@@ -130,8 +131,8 @@ const Profile: React.FC = () => {
 
 			{isProfilePictureOpen && (
 				<ProfilePictureModal
-					imageSource={profile?.photo || profile.firstName.charAt(0)}
-					isOpen={isProfilePictureOpen}
+					imageSource={expandedPhoto ? getPhotoUrl(expandedPhoto) : undefined}
+					initial={profile.firstName.charAt(0)}
 					onClose={() => setIsProfilePictureOpen(false)}
 				/>
 			)}
