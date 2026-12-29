@@ -36,7 +36,7 @@ export default function PasswordInputField({
 				id={id}
 				value={value}
 				onChange={actualOnChange ? actualOnChange : (e) => setPassword?.(e.target.value)}
-				className={`w-full rounded-kin-sm transition focus:border-transparent focus:ring-0 focus-visible:outline-none! ${sizeType === 'small' ? 'px-2 py-1.5' : 'px-4 py-3'} ${className}`}
+				className={`w-full rounded-kin-sm transition focus:border-transparent focus:ring-0 focus-visible:outline-none! [&::-ms-reveal]:hidden ${sizeType === 'small' ? 'px-2 py-1.5' : 'px-4 py-3'} ${className}`}
 				placeholder={
 					placeholder ?? (isPasswordMode ? '••••••••' : 'ExamplePassword123')
 				}
