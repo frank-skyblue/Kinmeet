@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { v2 as cloudinary } from 'cloudinary';
+import * as images from '../../services/cloudinaryService';
 import * as profileService from '../../services/profileService';
 import { createTestUser } from '../helpers';
 import { User } from '../../models/User';
@@ -8,10 +10,7 @@ import { ConnectionRequest } from '../../models/ConnectionRequest';
 import { Message } from '../../models/Message';
 import { newPeopleAlertService } from '../../services/newPeopleAlertService';
 
-vi.mock('../../services/cloudinaryService', () => ({
-  uploadImage: vi.fn().mockResolvedValue('https://cloudinary.com/test-photo.jpg'),
-  destroyImage: vi.fn().mockResolvedValue(undefined),
-}));
+afterEach(() => vi.restoreAllMocks());
 
 describe('profileService', () => {
   describe('getProfile', () => {
@@ -239,13 +238,42 @@ describe('profileService', () => {
   });
 
   describe('uploadPhoto', () => {
-    it('uploads and saves photo URL', async () => {
+    it('persists the signed crop, derives the full view only for its owner and retires old assets', async () => {
       const user = await createTestUser({ email: 'photo@test.com' });
-      const url = await profileService.uploadPhoto(user._id.toString(), Buffer.from('fake'));
+      const id = user._id.toString();
+      user.photo = `https://res.cloudinary.com/test-cloud/image/upload/v1/kinmeet-dev/avatars/${id}-123.jpg`;
+      await user.save();
+      const publicId = `kinmeet-dev/avatars/framed-${id}-00000000-0000-4000-8000-111111111111`;
+      vi.spyOn(images, 'uploadAvatarOriginal').mockResolvedValue({ publicId, width: 800, height: 1200 });
+      const destroy = vi.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });
+      const photos = await profileService.uploadPhoto(id, Buffer.from('fake'), { x: 0, y: 400, size: 800 });
+      expect(photos.photo).toContain('/image/authenticated/s--');
+      expect(photos.photo).toContain('c_crop,g_north_west,h_800,w_800,x_0,y_400/c_limit');
+      expect(photos.photoFull).toContain('/q_90/');
+      expect(await profileService.getProfile(id)).toMatchObject(photos);
+      expect(images.getFullPhotoUrl(photos.photo, 'another-user')).toBeUndefined();
+      expect(images.getFullPhotoUrl(photos.photo.replace('test-cloud', 'other-cloud'), id)).toBeUndefined();
+      expect(destroy).toHaveBeenCalledWith(`kinmeet-dev/avatars/${id}-123`);
+      await profileService.deletePhoto(id);
+      expect(destroy).toHaveBeenCalledWith(publicId, { type: 'authenticated', invalidate: true });
+      expect((await profileService.getProfile(id)).photoFull).toBeUndefined();
+    });
 
-      expect(url).toBe('https://cloudinary.com/test-photo.jpg');
-      const updated = await User.findById(user._id);
-      expect(updated?.photo).toBe('https://cloudinary.com/test-photo.jpg');
+    it.each(['invalid crop', 'save failure'])('keeps the previous photo after %s', async (failure) => {
+      const user = await createTestUser({ email: 'replace@test.com' });
+      user.photo = '/old.jpg';
+      await user.save();
+      vi.spyOn(images, 'uploadAvatarOriginal').mockResolvedValue({ publicId: 'new', width: 400, height: 600 });
+      const destroy = vi.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });
+      const saveFails = failure === 'save failure';
+      if (saveFails) vi.spyOn(User.prototype, 'save').mockRejectedValueOnce(new Error('save failed'));
+      const crop = { x: 0, y: saveFails ? 200 : 201, size: 400 };
+      await expect(profileService.uploadPhoto(user._id.toString(), Buffer.from('fake'), crop))
+        .rejects.toThrow(saveFails ? 'save failed' : 'outside the photo');
+      expect(destroy).toHaveBeenCalledExactlyOnceWith('new', { type: 'authenticated', invalidate: true });
+      const saved = await profileService.getProfile(user._id.toString());
+      expect(saved.photo).toBe('/old.jpg');
+      expect(saved.photoFull).toBeUndefined();
     });
   });
 

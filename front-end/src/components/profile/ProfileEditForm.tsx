@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { profileAPI } from '../../services/api';
 import { useAuth } from '../../contexts/useAuth';
 import SearchableSelect from '../common/SearchableSelect';
@@ -18,7 +18,8 @@ import {
   parseProvinceComposite,
 } from '../../constants/profileOptions';
 import type { ResolvedCityLocation } from '../../utils/citySearch';
-import type { UserProfile } from '../../types';
+import type { StagedPhoto, UserProfile } from '../../types';
+import AvatarCropDialog from './AvatarCropDialog';
 import ProfilePhotoEditor from './ProfilePhotoEditor';
 import ProfileLocationFields from './ProfileLocationFields';
 import ProfileTagField from './ProfileTagField';
@@ -76,7 +77,9 @@ interface ProfileEditFormProps {
 }
 
 const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCancel }) => {
-  const { refreshUser } = useAuth();
+  const { user, token, syncProfile } = useAuth();
+  const isCurrentSession = () =>
+    !!token && user?.id === profile._id && localStorage.getItem('token') === token;
 
   const { minIsoUtc, todayIsoUtc } = dobIsoBoundsUtc();
 
@@ -102,27 +105,12 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [pendingPhoto, setPendingPhoto] = useState<StagedPhoto | null>(null);
   const [pendingPhotoRemoval, setPendingPhotoRemoval] = useState(false);
-  const pendingBlobUrlRef = useRef<string | null>(null);
+  const [committedPhotoChange, setCommittedPhotoChange] = useState<Pick<UserProfile, 'photo' | 'photoFull'> | null>(null);
+  const existingPhoto = committedPhotoChange ? committedPhotoChange.photo : profile.photo;
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const revokePendingBlob = useCallback(() => {
-    if (pendingBlobUrlRef.current) {
-      URL.revokeObjectURL(pendingBlobUrlRef.current);
-      pendingBlobUrlRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (pendingBlobUrlRef.current) {
-        URL.revokeObjectURL(pendingBlobUrlRef.current);
-        pendingBlobUrlRef.current = null;
-      }
-    };
-  }, []);
 
   const initialValues = useMemo(() => valuesFromProfile(profile), [profile]);
 
@@ -144,14 +132,14 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
     setLookingFor(initialValues.lookingFor);
     setGender(initialValues.gender);
     setDateOfBirth(initialValues.dateOfBirth);
-    revokePendingBlob();
-    setPhotoPreview(null);
-    setPendingPhotoFile(null);
+    setSelectedFile(null);
+    setPendingPhoto(null);
+    setCommittedPhotoChange(null);
     setPendingPhotoRemoval(false);
-  }, [initialValues, revokePendingBlob]);
+  }, [initialValues]);
 
   const hasUnsavedChanges =
-    Boolean(pendingPhotoFile) ||
+    Boolean(pendingPhoto) ||
     pendingPhotoRemoval ||
     JSON.stringify(initialValues) !==
       JSON.stringify({
@@ -212,6 +200,7 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const validationError = validatePhotoFile(file);
@@ -221,23 +210,25 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
     }
 
     setError('');
-    revokePendingBlob();
-    const url = URL.createObjectURL(file);
-    pendingBlobUrlRef.current = url;
-    setPhotoPreview(url);
-    setPendingPhotoFile(file);
+    setSelectedFile(file);
+  };
+
+  const handlePhotoConfirm = (confirmed: StagedPhoto) => {
+    setSelectedFile(null);
+    setPendingPhoto(confirmed);
     setPendingPhotoRemoval(false);
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleRemovePhoto = () => {
     setError('');
-    revokePendingBlob();
-    setPhotoPreview(null);
-    setPendingPhotoFile(null);
-    if (profile.photo) {
-      setPendingPhotoRemoval(true);
-    }
+    setPendingPhoto(null);
+    setPendingPhotoRemoval(Boolean(existingPhoto));
+  };
+
+  const handleCancel = () => {
+    // Cancelling unsaved fields cannot undo a photo change the server already committed.
+    if (committedPhotoChange && isCurrentSession()) onSave({ ...profile, ...committedPhotoChange });
+    else onCancel();
   };
 
   const validate = (): ValidationIssue | null => {
@@ -289,24 +280,25 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
       return;
     }
 
-    setIsSaving(true);
-    try {
-      if (pendingPhotoRemoval && !pendingPhotoFile) {
-        const del = await profileAPI.deletePhoto();
-        if (!del.success) {
-          setError('Failed to remove photo');
-          return;
-        }
-      }
+    const sessionChangedMessage = 'Your session changed. Reload the page before saving again.';
+    if (!isCurrentSession()) return setError(sessionChangedMessage);
 
-      let uploadedPhotoUrl: string | undefined;
-      if (pendingPhotoFile) {
-        const up = await profileAPI.uploadPhoto(pendingPhotoFile);
-        if (!up.success || !up.photo) {
-          setError('Failed to upload photo');
-          return;
-        }
-        uploadedPhotoUrl = up.photo;
+    setIsSaving(true);
+    let photoChange: Pick<UserProfile, 'photo' | 'photoFull'> | undefined;
+    try {
+      if (pendingPhoto) {
+        const up = await profileAPI.uploadPhoto(pendingPhoto.file, pendingPhoto.crop);
+        if (!up.success || !up.photo) throw new Error('Failed to upload photo');
+        photoChange = { photo: up.photo, photoFull: up.photoFull };
+      } else if (pendingPhotoRemoval) {
+        const del = await profileAPI.deletePhoto();
+        if (!del.success) throw new Error('Failed to remove photo');
+        photoChange = { photo: undefined, photoFull: undefined };
+      }
+      if (photoChange) {
+        // Each request reads the current token, which another tab may have changed.
+        if (!isCurrentSession()) return setError(sessionChangedMessage);
+        syncProfile({ photo: photoChange.photo });
       }
 
       const validLanguages = languages.filter((lang) => lang.trim() !== '');
@@ -331,19 +323,21 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
         dateOfBirth: dateOfBirth.trim(),
       });
 
-      if (response.success) {
-        let photoOut = response.user.photo;
-        if (uploadedPhotoUrl !== undefined) {
-          photoOut = uploadedPhotoUrl;
-        } else if (pendingPhotoRemoval && !pendingPhotoFile) {
-          photoOut = undefined;
-        }
-
-        await refreshUser();
-        onSave({ ...response.user, photo: photoOut });
-      }
+      if (!isCurrentSession()) return setError(sessionChangedMessage);
+      if (!response.success) throw new Error('Failed to update profile');
+      const { firstName: savedFirstName, lastName: savedLastName, profileComplete } = response.user;
+      syncProfile({ firstName: savedFirstName, lastName: savedLastName, profileComplete });
+      onSave({ ...response.user, ...photoChange });
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to update profile'));
+      if (!isCurrentSession()) return setError(sessionChangedMessage);
+      const message = getErrorMessage(err, 'Failed to update profile');
+      if (photoChange) {
+        // The photo request already committed. A retry should only resend profile fields.
+        setCommittedPhotoChange(photoChange);
+        setPendingPhoto(null);
+        setPendingPhotoRemoval(false);
+      }
+      setError(photoChange ? `Photo saved. ${message}` : message);
     } finally {
       setIsSaving(false);
     }
@@ -351,12 +345,16 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
 
   return (
     <div className="bg-canvas px-4 py-8">
+      {selectedFile && (
+        <AvatarCropDialog file={selectedFile} onConfirm={handlePhotoConfirm} onCancel={() => setSelectedFile(null)} />
+      )}
       <div className="mx-auto max-w-2xl">
         <div className={`${surfaceCardClass} rounded-kin-xl p-5 sm:p-8`}>
           <div className="flex items-start gap-4">
             <button
               type="button"
-              onClick={onCancel}
+              onClick={handleCancel}
+              disabled={isSaving}
               className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-kin-sm border border-border text-foreground transition hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               aria-label="Back to profile"
             >
@@ -417,9 +415,9 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
                   <SectionHeading title="The Essentials" description="A familiar face and a little about you." />
                   <ProfilePhotoEditor
                     initials={`${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || profile.firstName.charAt(0)}
-                    existingPhoto={profile.photo}
-                    photoPreview={photoPreview}
-                    pendingPhotoFile={pendingPhotoFile}
+                    existingPhoto={existingPhoto}
+                    photoPreview={pendingPhoto?.preview ?? null}
+                    pendingPhotoFile={pendingPhoto?.file ?? null}
                     pendingPhotoRemoval={pendingPhotoRemoval}
                     isSaving={isSaving}
                     fileInputRef={fileInputRef}
@@ -609,7 +607,8 @@ const ProfileEditForm: React.FC<ProfileEditFormProps> = ({ profile, onSave, onCa
               <div className="flex items-center gap-2 sm:gap-4">
                 <button
                   type="button"
-                  onClick={onCancel}
+                  onClick={handleCancel}
+                  disabled={isSaving}
                   className="cursor-pointer rounded-kin-sm px-3 py-2.5 font-inter font-medium text-muted transition hover:text-foreground"
                 >
                   Cancel

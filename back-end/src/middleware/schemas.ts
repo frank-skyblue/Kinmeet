@@ -240,6 +240,20 @@ export const registerSchema = z.object({
     gender: genderSchema,
 });
 
+const pixel = z.string().regex(/^\d+$/).transform(Number).pipe(z.int().nonnegative());
+const avatarCropSchema = z.object({
+    x: pixel,
+    y: pixel,
+    size: pixel.pipe(z.int().positive()),
+});
+
+export type AvatarCrop = z.infer<typeof avatarCropSchema>;
+const absent = z.undefined().optional();
+export const uploadPhotoSchema = z.union([
+    avatarCropSchema,
+    z.object({ x: absent, y: absent, size: absent }).transform(() => undefined),
+]).optional();
+
 export const updateProfileSchema = z.object({
     firstName: requiredString('First name', 50).optional(),
     lastName: requiredString('Last name', 50).optional(),

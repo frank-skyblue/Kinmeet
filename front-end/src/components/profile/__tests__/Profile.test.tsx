@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render } from '@testing-library/react';
 import Profile from '../Profile';
+import AvatarCropDialog from '../AvatarCropDialog';
 import { ThemeContext } from '../../../contexts/theme-context';
 import type { UserProfile } from '../../../types';
 
@@ -37,6 +38,7 @@ const otherProfile: UserProfile = {
 };
 
 vi.mock('../../../services/api', () => ({
+  getPhotoUrl: (path: string) => path.startsWith('/') ? `https://api.test${path}` : path,
   profileAPI: {
     getProfile: vi.fn(),
     getUserProfile: vi.fn(),
@@ -81,6 +83,52 @@ const renderProfileAt = (path: string) =>
       </MemoryRouter>
     </ThemeContext.Provider>,
   );
+
+describe('Profile photo dialogs', () => {
+  beforeEach(() => {
+    const prototype = HTMLDialogElement.prototype;
+    const methods = Object.getOwnPropertyDescriptors(prototype);
+    prototype.showModal = function () { this.open = true; };
+    prototype.close = function () { this.open = false; };
+    return () => {
+      for (const key of ['showModal', 'close'] as const) {
+        if (methods[key]) Object.defineProperty(prototype, key, methods[key]);
+        else Reflect.deleteProperty(prototype, key);
+      }
+      vi.unstubAllGlobals();
+    };
+  });
+
+  it.each(['missing decoder', 'missing context'])('prevents confirmation with a %s and allows cancellation', async (failure) => {
+    const close = vi.fn();
+    const decode = vi.fn().mockResolvedValue({ width: 200, height: 100, close });
+    vi.stubGlobal('createImageBitmap', failure === 'missing decoder' ? undefined : decode);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const onCancel = vi.fn();
+    const { unmount } = render(
+      <AvatarCropDialog file={new File([], 'photo.jpg')} onCancel={onCancel} onConfirm={vi.fn()} />,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not open this photo');
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    unmount();
+    if (failure === 'missing context') expect(close).toHaveBeenCalledOnce();
+  });
+
+  it.each([['https://images.test/full.jpg', 'https://images.test/full.jpg'], [undefined, 'https://api.test/old.jpg']])(
+    'opens the full image or resolved legacy photo (photoFull: %s)', async (photoFull, expected) => {
+      vi.mocked(profileAPI.getProfile).mockResolvedValue({
+        success: true, user: { ...fullProfile, photo: '/old.jpg', photoFull },
+      });
+      renderProfileAt('/profile');
+      fireEvent.click(await screen.findByRole('button', { name: /open alex's profile photo/i }));
+      expect(screen.getByAltText('Profile Picture')).toHaveAttribute('src', expected);
+      fireEvent.click(screen.getByRole('button', { name: 'Close profile picture' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    },
+  );
+});
 
 describe('Profile', () => {
   beforeEach(() => {

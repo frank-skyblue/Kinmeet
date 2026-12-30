@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../services/api', () => ({
@@ -128,6 +128,33 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('token').textContent).toBe('null');
     });
     expect(localStorage.getItem('token')).toBeNull();
+  });
+
+  it('syncs committed photos without refetching or applying late changes to another session', async () => {
+    const user = { id: '1', firstName: 'Jane', lastName: 'Doe', email: 'jane@test.com', profileComplete: true };
+    localStorage.setItem('token', 'original-token');
+    localStorage.setItem('user', JSON.stringify(user));
+    const { result } = renderHook(useAuth, { wrapper: AuthProvider });
+    const { syncProfile } = result.current;
+    act(() => syncProfile({ photo: '/saved.jpg' }));
+    expect(result.current.user).toEqual({ ...user, photo: '/saved.jpg' });
+    expect(localStorage.getItem('user')).toBe(JSON.stringify(result.current.user));
+    act(() => syncProfile({ photo: undefined }));
+    expect(result.current.user?.photo).toBeUndefined();
+    expect(localStorage.getItem('user')).toBe(JSON.stringify(user));
+    expect(profileAPI.getProfile).not.toHaveBeenCalled();
+
+    vi.mocked(authAPI.logout).mockResolvedValue({ success: true });
+    await act(() => result.current.logout());
+    act(() => syncProfile({ photo: '/late.jpg' }));
+    expect(result.current.user).toBeNull();
+    expect(localStorage.getItem('user')).toBeNull();
+
+    vi.mocked(authAPI.login).mockResolvedValue({ success: true, token: 'new-token', user });
+    await act(async () => { await result.current.login(user.email, 'pass'); });
+    act(() => syncProfile({ photo: '/late.jpg' }));
+    expect(result.current.user).toEqual(user);
+    expect(localStorage.getItem('user')).toBe(JSON.stringify(user));
   });
 
   it('refreshUser updates user from API', async () => {

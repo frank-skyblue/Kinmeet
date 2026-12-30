@@ -4,14 +4,38 @@ import { createTestApp, createTestUser, getAuthToken } from '../helpers';
 import { Block } from '../../models/Block';
 import { Connection } from '../../models/Connection';
 
-vi.mock('../../services/cloudinaryService', () => ({
-  uploadImage: vi.fn().mockResolvedValue('https://cloudinary.com/test.jpg'),
-  destroyImage: vi.fn().mockResolvedValue(undefined),
+vi.mock('../../services/cloudinaryService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../services/cloudinaryService')>(),
+  uploadAvatarOriginal: vi.fn().mockResolvedValue({ publicId: 'fixture', width: 900, height: 600 }),
+  destroyAvatarOriginal: vi.fn(),
+  destroyAvatar: vi.fn(),
 }));
 
 const app = createTestApp();
 
 describe('Profile Routes', () => {
+  describe('POST /api/profile/photo', () => {
+    it('accepts integer pixels or centers the avatar for file-only clients', async () => {
+      const user = await createTestUser({ email: 'crop@test.com' });
+      const upload = () => request(app).post('/api/profile/photo')
+        .set('Authorization', `Bearer ${getAuthToken(user)}`);
+      const centered = await upload().attach('photo', Buffer.from('fake'), 'photo.jpg').expect(200);
+      expect(centered.body.photo).toContain('h_600,w_600,x_150,y_0');
+      const framed = await upload().field({ x: '10', y: '20', size: '300' })
+        .attach('photo', Buffer.from('fake'), 'photo.jpg').expect(200);
+      expect(framed.body.photo).toContain('h_300,w_300,x_10,y_20');
+    });
+
+    it('rejects incomplete and invalid multipart crop fields', async () => {
+      const user = await createTestUser({ email: 'invalidcrop@test.com' });
+      for (const fields of [{ x: '1' }, ...['-1', '1.5', 'Infinity', '0', ''].map(size => ({ x: '0', y: '0', size }))]) {
+        await request(app).post('/api/profile/photo')
+          .set('Authorization', `Bearer ${getAuthToken(user)}`)
+          .field(fields).attach('photo', Buffer.from('fake'), 'photo.jpg').expect(400);
+      }
+    });
+  });
+
   describe('GET /api/profile/me', () => {
     it('returns own profile when authenticated', async () => {
       const user = await createTestUser({ email: 'me@test.com', firstName: 'Me' });

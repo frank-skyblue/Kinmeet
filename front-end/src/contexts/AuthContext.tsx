@@ -14,7 +14,7 @@ import {
 import type { User, RegisterPayload } from '../types';
 import { getErrorMessage } from '../utils/error';
 import { isAccountDeactivated } from '../utils/account';
-import { AuthContext } from './auth-context';
+import { AuthContext, type AuthContextType } from './auth-context';
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -101,7 +101,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const register = async (data: RegisterPayload) => {
+  const register = async (data: RegisterPayload): Promise<string> => {
     try {
       const response = await authAPI.register(data);
 
@@ -111,6 +111,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setUser(newUser);
         localStorage.setItem('token', newToken);
         localStorage.setItem('user', JSON.stringify(newUser));
+        return newToken;
       } else {
         throw new Error(response.message || 'Registration failed');
       }
@@ -133,6 +134,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setDeactivatedEmail(null);
       clearSession();
     }
+  };
+
+  const syncProfile: AuthContextType['syncProfile'] = (changes, signupToken) => {
+    const sessionToken = signupToken ?? token;
+    if (!sessionToken || localStorage.getItem('token') !== sessionToken) return;
+    const storedUser = safeParse<User>(localStorage.getItem('user'));
+    if (!storedUser) return;
+    const updated = { ...storedUser, ...changes };
+    setUser(current => current && current.id === storedUser.id ? { ...current, ...changes } : current);
+    localStorage.setItem('user', JSON.stringify(updated));
   };
 
   const refreshUser = async () => {
@@ -177,6 +188,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     register,
     logout,
     refreshUser,
+    syncProfile,
     reactivateAccount,
     deactivatedEmail,
     dismissDeactivated,

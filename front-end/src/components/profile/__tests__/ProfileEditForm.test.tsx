@@ -1,8 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ProfileEditForm from '../ProfileEditForm';
+import type AvatarCropDialog from '../AvatarCropDialog';
 import type { UserProfile } from '../../../types';
+
+vi.mock('../AvatarCropDialog', () => ({
+  default: ({ file, onConfirm, onCancel }: React.ComponentProps<typeof AvatarCropDialog>) => (
+    <div>
+      <button onClick={() => onConfirm({ file, crop: { x: 15, y: 5, size: 300 }, preview: 'data:image/png,preview' })}>Confirm</button>
+      <button onClick={onCancel}>Cancel crop</button>
+    </div>
+  ),
+}));
 
 vi.mock('../../../services/api', () => ({
   profileAPI: {
@@ -13,9 +23,9 @@ vi.mock('../../../services/api', () => ({
   getPhotoUrl: (p: string) => p,
 }));
 
-const refreshUser = vi.fn();
+const syncProfile = vi.fn();
 vi.mock('../../../contexts/useAuth', () => ({
-  useAuth: () => ({ refreshUser }),
+  useAuth: () => ({ user: { id: 'user-1' }, token: 'session-a', syncProfile }),
 }));
 
 import { profileAPI } from '../../../services/api';
@@ -50,10 +60,67 @@ const openTab = async (user: ReturnType<typeof userEvent.setup>, name: string) =
 
 describe('ProfileEditForm', () => {
   beforeEach(() => {
+    localStorage.setItem('token', 'session-a');
     vi.mocked(profileAPI.updateProfile).mockImplementation(async (payload) => ({
       success: true,
       user: { ...profile, ...payload },
     }));
+  });
+
+  it('keeps a confirmed crop when a second selection is cancelled and uploads only on save', async () => {
+    const user = userEvent.setup();
+    const photos = { photo: '/avatar.jpg', photoFull: '/full.jpg' };
+    vi.mocked(profileAPI.uploadPhoto).mockResolvedValueOnce({ success: true, ...photos });
+    const { onSave } = renderForm({ photo: '/old.jpg' });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(['original'], 'first.jpg', { type: 'image/jpeg' });
+    await user.upload(input, file);
+    await user.click(screen.getByText('Confirm'));
+    const second = new File(['next'], 'next.jpg', { type: 'image/jpeg' });
+    for (let i = 0; i < 2; i++) {
+      await user.upload(input, second);
+      await user.click(screen.getByText('Cancel crop'));
+    }
+    expect(profileAPI.uploadPhoto).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(profileAPI.uploadPhoto).toHaveBeenCalledWith(file, { x: 15, y: 5, size: 300 });
+    expect(syncProfile).toHaveBeenCalledWith({ photo: photos.photo });
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining(photos));
+  });
+
+  it.each(['logout', 'account switch'])('stops saving after %s during photo removal', async (change) => {
+    const user = userEvent.setup();
+    const { onSave } = renderForm({ photo: '/avatar.jpg' });
+    let finishRemoval: () => void;
+    vi.mocked(profileAPI.deletePhoto).mockImplementationOnce(() => new Promise(resolve => {
+      finishRemoval = () => resolve({ success: true });
+    }));
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(profileAPI.deletePhoto).toHaveBeenCalledOnce();
+    if (change === 'logout') localStorage.removeItem('token');
+    else localStorage.setItem('token', 'session-b');
+    await act(async () => finishRemoval());
+
+    expect(profileAPI.updateProfile).not.toHaveBeenCalled();
+    expect(syncProfile).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Your session changed');
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
+  });
+
+  it('retains committed removal if saving the other fields fails', async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderForm({ photo: '/avatar.jpg', photoFull: '/full.jpg' });
+    vi.mocked(profileAPI.deletePhoto).mockResolvedValueOnce({ success: true });
+    vi.mocked(profileAPI.updateProfile).mockRejectedValueOnce(new Error('Save failed'));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText(/Photo saved/)).toBeInTheDocument();
+    expect(syncProfile).toHaveBeenCalledWith({ photo: undefined });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ photo: undefined, photoFull: undefined }));
   });
 
   it('opens on Basic Information with the four sections as tabs', () => {

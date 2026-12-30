@@ -9,6 +9,8 @@ import { validatePhotoFile } from "../../constants/validation";
 import { dobIsoBoundsUtc } from "../../utils/age";
 import { useAuth } from '../../contexts/useAuth';
 import { profileAPI } from "../../services/api";
+import type { StagedPhoto } from "../../types";
+import AvatarCropDialog from "../profile/AvatarCropDialog";
 import Logo from "../common/Logo";
 import SignupStep1 from "./SignupStep1";
 import SignupStep2 from "./SignupStep2";
@@ -35,7 +37,7 @@ const Signup: React.FC = () => {
   const [maxReachedStep, setMaxReachedStep] = useState(1);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { register } = useAuth();
+  const { register, syncProfile } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -59,8 +61,8 @@ const Signup: React.FC = () => {
   const [lookingFor, setLookingFor] = useState<string[]>([]);
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState("");
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [photo, setPhoto] = useState<StagedPhoto | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -127,6 +129,7 @@ const Signup: React.FC = () => {
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     const validationError = validatePhotoFile(file);
@@ -136,14 +139,12 @@ const Signup: React.FC = () => {
     }
 
     setError("");
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
-    if (fileInputRef.current) fileInputRef.current.value = "";
+    setSelectedFile(file);
   };
 
-  const handleRemovePhoto = () => {
-    setPhotoFile(null);
-    setPhotoPreview(null);
+  const handlePhotoConfirm = (confirmed: StagedPhoto) => {
+    setPhoto(confirmed);
+    setSelectedFile(null);
   };
 
   const handleSubmit = async () => {
@@ -164,7 +165,7 @@ const Signup: React.FC = () => {
       const validLanguages = languages.filter((lang) => lang.trim() !== "");
       const validInterests = interests.filter((int) => int.trim() !== "");
 
-      await register({
+      const sessionToken = await register({
         email,
         username: username.trim() || undefined,
         password,
@@ -187,9 +188,10 @@ const Signup: React.FC = () => {
         gender: gender.trim(),
       });
 
-      if (photoFile) {
+      if (photo) {
         try {
-          await profileAPI.uploadPhoto(photoFile);
+          const uploaded = await profileAPI.uploadPhoto(photo.file, photo.crop);
+          if (uploaded.success) syncProfile({ photo: uploaded.photo }, sessionToken);
         } catch {
           // non-critical — user can upload later from profile
         }
@@ -216,6 +218,9 @@ const Signup: React.FC = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-canvas px-4 py-8">
+      {selectedFile && (
+        <AvatarCropDialog file={selectedFile} onConfirm={handlePhotoConfirm} onCancel={() => setSelectedFile(null)} />
+      )}
       <div className={`${surfaceCardClass} max-w-2xl w-full rounded-kin-xl p-8`}>
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
@@ -306,11 +311,11 @@ const Signup: React.FC = () => {
             onPickCityResolved={handlePickCityResolved}
             onClearResolvedLocation={handleClearResolvedLocation}
             applyProvinceFromComposite={applyProvinceFromComposite}
-            photoPreview={photoPreview}
+            photoPreview={photo?.preview ?? null}
             fileInputRef={fileInputRef}
             onCurrentCountryChange={handleCurrentCountryChange}
             onPhotoSelect={handlePhotoSelect}
-            onRemovePhoto={handleRemovePhoto}
+            onRemovePhoto={() => setPhoto(null)}
             dateOfBirth={dateOfBirth}
             setDateOfBirth={setDateOfBirth}
             gender={gender}

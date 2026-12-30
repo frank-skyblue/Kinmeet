@@ -1,4 +1,6 @@
-import { v2 as cloudinary } from 'cloudinary';
+import { randomUUID } from 'node:crypto';
+import { v2 as cloudinary, type UploadApiOptions, type UploadApiResponse } from 'cloudinary';
+import type { AvatarCrop } from '../middleware/schemas';
 import {
     CLOUDINARY_CLOUD_NAME,
     CLOUDINARY_API_KEY,
@@ -39,46 +41,29 @@ export interface UploadedImage {
     publicId: string;
 }
 
-const uploadToCloudinary = async (
+const uploadBuffer = (fileBuffer: Buffer, options: UploadApiOptions) =>
+    new Promise<UploadApiResponse>((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(options, (error, result) => {
+            if (error || !result) return reject(error);
+            resolve(result);
+        });
+        stream.end(fileBuffer);
+    });
+
+export const uploadImageAsset = async (
     fileBuffer: Buffer,
     { subfolder, publicId, transformation }: UploadOptions,
 ): Promise<UploadedImage> => {
-    const folder = getFolder(subfolder);
-
-    const result = await new Promise<{ secure_url: string; public_id: string }>((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-            {
-                folder,
-                public_id: publicId,
-                transformation,
-            },
-            (error, result) => {
-                if (error || !result) return reject(error);
-                resolve(result);
-            },
-        );
-        stream.end(fileBuffer);
+    const result = await uploadBuffer(fileBuffer, {
+        folder: getFolder(subfolder),
+        public_id: publicId,
+        transformation,
     });
 
     return {
         url: result.secure_url,
         publicId: result.public_id,
     };
-};
-
-export const uploadImage = async (
-    fileBuffer: Buffer,
-    options: UploadOptions,
-): Promise<string> => {
-    const { url } = await uploadToCloudinary(fileBuffer, options);
-    return url;
-};
-
-export const uploadImageAsset = async (
-    fileBuffer: Buffer,
-    options: UploadOptions,
-): Promise<UploadedImage> => {
-    return uploadToCloudinary(fileBuffer, options);
 };
 
 export const destroyImageByPublicId = async (publicId: string): Promise<void> => {
@@ -94,6 +79,70 @@ export const destroyImage = async (url: string, subfolder: string): Promise<void
         await destroyImageByPublicId(publicId);
     } catch {
         // non-critical — image may already be gone
+    }
+};
+
+// Profile photos: both signed views are transformations, never the metadata-bearing original.
+const avatarFolder = getFolder('avatars');
+const fullPhoto = { quality: 90 };
+const signedImage = { type: 'authenticated', secure: true, sign_url: true } as const;
+
+export const uploadAvatarOriginal = async (userId: string, buffer: Buffer) => {
+    const result = await uploadBuffer(buffer, {
+        folder: avatarFolder,
+        public_id: `framed-${userId}-${randomUUID()}`,
+        type: 'authenticated',
+        overwrite: false,
+        allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
+        // Use the full-size, EXIF-oriented delivery dimensions, not the raw sensor axes.
+        eager: [fullPhoto],
+    });
+    const view: { width?: number; height?: number } | undefined = result.eager?.[0];
+    return { publicId: result.public_id, width: view?.width, height: view?.height };
+};
+
+const fullPhotoUrl = (publicId: string) =>
+    cloudinary.url(publicId, { ...signedImage, transformation: [fullPhoto] });
+
+export const buildAvatarUrls = (publicId: string, { x, y, size }: AvatarCrop) => ({
+    photo: cloudinary.url(publicId, {
+        ...signedImage,
+        transformation: [
+            { crop: 'crop', gravity: 'north_west', x, y, width: size, height: size },
+            { crop: 'limit', width: 500, height: 500, quality: 'auto:good', fetch_format: 'auto' },
+        ],
+    }),
+    photoFull: fullPhotoUrl(publicId),
+});
+
+const framedAvatarId = (photo: string, userId: string): string | null => {
+    const base = `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/authenticated/s--`;
+    if (!photo.startsWith(base)) return null;
+    const { pathname } = new URL(photo);
+    const id = getPublicId(pathname, avatarFolder);
+    const prefix = `${avatarFolder}/framed-${userId}-`;
+    if (!id?.startsWith(prefix) || !pathname.endsWith(`/${id}`)) return null;
+    return /^[0-9a-f-]{36}$/.test(id.slice(prefix.length)) ? id : null;
+};
+
+export const getFullPhotoUrl = (photo: string, userId: string) => {
+    const id = framedAvatarId(photo, userId);
+    return id ? fullPhotoUrl(id) : undefined;
+};
+
+export const destroyAvatarOriginal = async (publicId: string) => {
+    try {
+        await cloudinary.uploader.destroy(publicId, { type: 'authenticated', invalidate: true });
+    } catch {
+        // Best-effort cleanup must not undo a saved replacement or mask the original error.
+    }
+};
+
+export const destroyAvatar = async (photo: string, userId: string) => {
+    const id = framedAvatarId(photo, userId);
+    if (id) return destroyAvatarOriginal(id);
+    if (photo.startsWith(`https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/upload/`)) {
+        await destroyImage(photo, 'avatars');
     }
 };
 

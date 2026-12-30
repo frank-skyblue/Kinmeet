@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Signup from '../Signup';
+import type AvatarCropDialog from '../../profile/AvatarCropDialog';
+import { profileAPI } from '../../../services/api';
 
 vi.mock('../../../services/api', () => ({
   profileAPI: {
-    uploadPhoto: vi.fn().mockResolvedValue({ success: true }),
+    uploadPhoto: vi.fn(),
   },
 }));
 
@@ -19,11 +21,13 @@ vi.mock('../../../constants/validation', () => ({
 }));
 
 const mockRegister = vi.fn().mockResolvedValue(undefined);
+const mockSyncProfile = vi.fn();
 const mockNavigate = vi.fn();
 
 vi.mock('../../../contexts/useAuth', () => ({
   useAuth: () => ({
     register: mockRegister,
+    syncProfile: mockSyncProfile,
   }),
 }));
 
@@ -44,9 +48,18 @@ vi.mock('../SignupStep1', () => ({
   ),
 }));
 
+vi.mock('../../profile/AvatarCropDialog', () => ({
+  default: ({ file, onConfirm }: React.ComponentProps<typeof AvatarCropDialog>) => (
+    <button onClick={() => onConfirm({ file, crop: { x: 0, y: 8, size: 80 }, preview: 'preview' })}>Confirm</button>
+  ),
+}));
+
 vi.mock('../SignupStep2', () => ({
-  default: ({ onNext, onBack }: { onNext: () => void; onBack: () => void }) => (
+  default: ({ onNext, onBack, onPhotoSelect }: {
+    onNext: () => void; onBack: () => void; onPhotoSelect: React.ChangeEventHandler<HTMLInputElement>;
+  }) => (
     <div data-testid="step-2">
+      <input aria-label="Photo" type="file" onChange={onPhotoSelect} />
       <button onClick={onBack}>Back Step 2</button>
       <button onClick={onNext}>Next Step 2</button>
     </div>
@@ -136,6 +149,23 @@ describe('Signup', () => {
   it('disables progress for steps not yet reached', () => {
     renderSignup();
     expect(screen.getByRole('button', { name: /Go to signup step 3/i })).toBeDisabled();
+  });
+
+  it('uploads the original with the confirmed crop after signup and refreshes account state', async () => {
+    const user = userEvent.setup();
+    mockRegister.mockResolvedValueOnce('signup-token');
+    vi.mocked(profileAPI.uploadPhoto).mockResolvedValueOnce({ success: true, photo: '/avatar.jpg' });
+    renderSignup();
+    const file = new File(['original'], 'photo.jpg', { type: 'image/jpeg' });
+    await user.click(screen.getByText('Next Step 1'));
+    await user.upload(screen.getByLabelText('Photo'), file);
+    await user.click(screen.getByText('Confirm'));
+    expect(profileAPI.uploadPhoto).not.toHaveBeenCalled();
+    await user.click(screen.getByText('Next Step 2'));
+    await user.click(screen.getByText('Next Step 3'));
+    await user.click(screen.getByText('Create Account'));
+    expect(profileAPI.uploadPhoto).toHaveBeenCalledWith(file, { x: 0, y: 8, size: 80 });
+    expect(mockSyncProfile).toHaveBeenCalledWith({ photo: '/avatar.jpg' }, 'signup-token');
   });
 
   it('calls register and navigates on submit', async () => {

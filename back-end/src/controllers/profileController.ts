@@ -26,8 +26,8 @@ export const deleteProfile = asyncHandler(async (req: AuthRequest, res: Response
 
 export const uploadPhoto = asyncHandler(async (req: AuthRequest, res: Response) => {
     if (!req.file) throw new AppError(400, 'No image file provided');
-    const photo = await profileService.uploadPhoto(req.user!.id, req.file.buffer);
-    return res.status(200).json({ success: true, message: 'Photo uploaded successfully', photo });
+    const photos = await profileService.uploadPhoto(req.user!.id, req.file.buffer, req.body);
+    return res.status(200).json({ success: true, message: 'Photo uploaded successfully', ...photos });
 });
 
 export const deletePhoto = asyncHandler(async (req: AuthRequest, res: Response) => {

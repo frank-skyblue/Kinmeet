@@ -2,7 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import { authenticateJWT, authenticateJWTAllowDeactivated } from '../middleware/authMiddleware';
 import { validate } from '../middleware/validate';
 import { rateLimitPerUser } from '../middleware/rateLimit';
-import { updateProfileSchema, userIdParams } from '../middleware/schemas';
+import { updateProfileSchema, uploadPhotoSchema, userIdParams } from '../middleware/schemas';
 import { handleImageUploadError, imageUpload } from '../middleware/upload';
 import { getProfile, getUserProfile, updateProfile, deleteProfile, uploadPhoto, deletePhoto } from '../controllers/profileController';
 
@@ -25,7 +25,7 @@ router.put(
 
 router.post('/photo', (req: Request, res: Response, next: NextFunction) => {
     imageUpload.single('photo')(req, res, (err: unknown) => handleImageUploadError(err, res, next));
-}, uploadPhoto);
+}, validate(uploadPhotoSchema), uploadPhoto);
 
 router.delete('/photo', deletePhoto);
 
